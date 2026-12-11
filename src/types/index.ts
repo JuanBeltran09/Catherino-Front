@@ -1,0 +1,303 @@
+export type DirectPaymentMethod = 'EFECTIVO' | 'TARJETA' | 'NEQUI';
+export type PaymentMethod = DirectPaymentMethod | 'MIXTO';
+export type InvoiceStatus = 'PENDIENTE' | 'PAGADA';
+export type LayawayStatus = 'ACTIVO' | 'RETIRADO' | 'CANCELADO';
+export type RecurrenceFrequency = 'SEMANAL' | 'QUINCENAL' | 'MENSUAL' | 'ANUAL';
+export type DateRangePeriod = 'day' | 'month' | 'year' | 'custom';
+
+export interface Brand {
+  id: string;
+  name: string;
+  contactInfo: string | null;
+  active: boolean;
+  createdAt: string;
+  _count?: { products: number; invoices: number };
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  defaultSizes: string[];
+  active: boolean;
+  createdAt: string;
+  _count?: { products: number };
+}
+
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  size: string;
+  purchasePrice: number;
+  minSalePrice: number | null;
+  salePrice: number | null;
+  effectiveMinSalePrice: number;
+  effectiveSalePrice: number;
+  stock: number;
+  reservedStock: number;
+  sku: string | null;
+  active: boolean;
+}
+
+export interface Product {
+  id: string;
+  code: string | null;
+  name: string;
+  description: string | null;
+  color: string | null;
+  purchasePrice: number;
+  minSalePrice: number;
+  salePrice: number;
+  categoryId: string;
+  brandId: string;
+  active: boolean;
+  category: Category;
+  brand: Brand;
+  variants: ProductVariant[];
+  totalStock: number;
+  totalReservedStock: number;
+}
+
+export interface PurchaseInvoiceItem {
+  id: string;
+  invoiceId: string;
+  productVariantId: string;
+  quantity: number;
+  unitCost: number;
+  subtotal: number;
+  productVariant: ProductVariant & {
+    product: Product;
+  };
+}
+
+export interface PurchaseInvoice {
+  id: string;
+  invoiceNumber: string;
+  brandId: string;
+  totalAmount: number;
+  issueDate: string;
+  dueDate: string;
+  status: InvoiceStatus;
+  paidAt: string | null;
+  notes: string | null;
+  brand: Brand;
+  items: PurchaseInvoiceItem[];
+}
+
+export interface SaleItem {
+  id: string;
+  saleId: string;
+  productVariantId: string;
+  quantity: number;
+  unitSalePrice: number;
+  unitCost: number;
+  subtotal: number;
+  profit: number;
+  productVariant: ProductVariant & {
+    product: Product;
+  };
+}
+
+export interface Sale {
+  id: string;
+  saleDate: string;
+  totalAmount: number;
+  totalCost: number;
+  totalProfit: number;
+  paymentMethod: PaymentMethod;
+  nequiAccount: string | null;
+  layawayId: string | null;
+  notes: string | null;
+  cancelled: boolean;
+  cancelledAt: string | null;
+  layaway?: { id: string; customerName: string } | null;
+  items: SaleItem[];
+}
+
+export interface LayawayItem {
+  id: string;
+  layawayId: string;
+  productVariantId: string;
+  quantity: number;
+  agreedUnitPrice: number;
+  unitCostSnapshot: number;
+  productVariant: ProductVariant & {
+    product: Product;
+  };
+}
+
+export interface LayawayPayment {
+  id: string;
+  layawayId: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  nequiAccount: string | null;
+  paidAt: string;
+  notes: string | null;
+}
+
+export interface Layaway {
+  id: string;
+  customerName: string;
+  customerPhone: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  pendingBalance: number;
+  status: LayawayStatus;
+  expiresAt: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  refunded: boolean;
+  refundedAmount: number;
+  refundMethod: PaymentMethod | null;
+  refundNequiAccount: string | null;
+  refundedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  items: LayawayItem[];
+  payments: LayawayPayment[];
+  sale?: { id: string; saleDate: string } | null;
+}
+
+export interface LayawaySummary {
+  activeCount: number;
+  totalHeldAmount: number;
+  totalPendingBalance: number;
+  totalReservedItems: number;
+  heldByPaymentMethod: Record<DirectPaymentMethod, number>;
+}
+
+export interface Expense {
+  id: string;
+  concept: string;
+  category: string;
+  amount: number;
+  date: string;
+  paymentMethod: PaymentMethod;
+  nequiAccount: string | null;
+  templateId: string | null;
+  periodKey: string | null;
+  notes: string | null;
+  template?: { id: string; name: string; frequency: RecurrenceFrequency } | null;
+}
+
+export interface RecurringExpenseStatus {
+  id: string;
+  name: string;
+  category: string;
+  estimatedAmount: number;
+  frequency: RecurrenceFrequency;
+  dueDay: number | null;
+  active: boolean;
+  createdAt: string;
+  currentPeriodKey: string;
+  paidInPeriod: boolean;
+  paidExpense: Expense | null;
+  nextPeriodLabel: string;
+  unpaidPreviousPeriods: string[];
+}
+
+export interface FinanceSummaryReport {
+  range: { start: string; end: string };
+  accrued: {
+    salesCount: number;
+    directSalesAmount: number;
+    withdrawnLayawaysAmount: number;
+    totalSalesAmount: number;
+    totalCostOfGoodsSold: number;
+    grossProfit: number;
+    grossMarginPct: number;
+    totalExpenses: number;
+    netProfit: number;
+  };
+  cashFlow: {
+    directSalesCashIn: number;
+    layawayPaymentsCashIn: number;
+    totalCashIn: number;
+    expensesCashOut: number;
+    layawayRefundsCashOut: number;
+    totalCashOut: number;
+    netCashFlow: number;
+    byPaymentMethod: Record<DirectPaymentMethod, number>;
+    byNequiAccount: Array<{
+      account: string;
+      directSales: number;
+      layawayPayments: number;
+      total: number;
+    }>;
+  };
+  layawaysControl: {
+    activeCount: number;
+    heldAmount: number;
+    pendingBalance: number;
+    reservedItemsCount: number;
+  };
+  trend: Array<{
+    label: string;
+    accruedSales: number;
+    grossProfit: number;
+    cashIn: number;
+    expenses: number;
+  }>;
+  topProducts: Array<{
+    productId: string;
+    name: string;
+    code: string | null;
+    brandName: string;
+    unitsSold: number;
+    revenue: number;
+    profit: number;
+  }>;
+}
+
+export interface DashboardData {
+  today: {
+    accruedSales: number;
+    salesCount: number;
+    grossProfit: number;
+    cashIn: number;
+    netCashFlow: number;
+  };
+  month: {
+    accruedSales: number;
+    grossProfit: number;
+    expenses: number;
+    netProfit: number;
+    trend: FinanceSummaryReport['trend'];
+    topProducts: FinanceSummaryReport['topProducts'];
+  };
+  layawaysControl: FinanceSummaryReport['layawaysControl'];
+  inventory: {
+    totalProducts: number;
+    totalUnits: number;
+    inventoryValueAtCost: number;
+    inventoryValueAtSale: number;
+    alertsCount: number;
+    alerts: Array<{
+      productId: string;
+      variantId: string;
+      productName: string;
+      brandName: string;
+      size: string;
+      stock: number;
+      level: 'OUT' | 'CRITICAL' | 'LOW';
+    }>;
+  };
+  pendingInvoices: Array<{
+    id: string;
+    invoiceNumber: string;
+    totalAmount: number;
+    dueDate: string;
+    status: InvoiceStatus;
+    brand: { name: string };
+  }>;
+  recentSales: Array<{
+    id: string;
+    saleDate: string;
+    totalAmount: number;
+    totalProfit: number;
+    paymentMethod: PaymentMethod;
+    nequiAccount: string | null;
+    fromLayawayCustomer: string | null;
+    itemsSummary: string;
+  }>;
+}

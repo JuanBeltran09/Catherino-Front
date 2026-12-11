@@ -1,0 +1,393 @@
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  Download,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useBrands } from '../../hooks/useBrands';
+import { useCategories } from '../../hooks/useCategories';
+import {
+  useDeleteProduct,
+  useProducts,
+  useUpdateVariantStock,
+} from '../../hooks/useProducts';
+import type { Product, ProductVariant } from '../../types';
+import { formatCOP } from '../../utils/formatters';
+import Button from '../../components/ui/Button';
+import { Badge, Card } from '../../components/ui/Card';
+import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
+import { Select } from '../../components/ui/FormControls';
+import ProductFormModal from './ProductFormModal';
+
+const ProductCard = React.memo(
+  ({
+    product,
+    onEdit,
+    onDelete,
+    onAdjustStock,
+  }: {
+    product: Product;
+    onEdit: (p: Product) => void;
+    onDelete: (p: Product) => void;
+    onAdjustStock: (variant: ProductVariant, nextStock: number) => void;
+  }) => {
+    const sizeCounts = new Map<string, number>();
+    for (const v of product.variants) {
+      sizeCounts.set(v.size, (sizeCounts.get(v.size) ?? 0) + 1);
+    }
+
+    return (
+      <Card className="p-5 flex flex-col justify-between gap-4 card-virtual-item">
+        <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                {product.code && (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[var(--color-text-muted)]">
+                    {product.code}
+                  </span>
+                )}
+                <Badge tone="neutral">{product.brand.name}</Badge>
+                <Badge tone="info">{product.category.name}</Badge>
+              </div>
+              <h3 className="font-display text-base font-bold mt-2 truncate">
+                {product.name}
+              </h3>
+              {product.color && (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Color: {product.color}
+                </p>
+              )}
+            </div>
+
+            <div className="text-right shrink-0">
+              <Badge
+                tone={
+                  product.totalStock === 0
+                    ? 'danger'
+                    : product.totalStock <= 5
+                      ? 'crimson'
+                      : product.totalStock <= 10
+                        ? 'warning'
+                        : 'success'
+                }
+              >
+                {product.totalStock} disp.
+              </Badge>
+              {product.totalReservedStock > 0 && (
+                <p className="text-[11px] text-amber-600 font-semibold mt-1">
+                  {product.totalReservedStock} en apartado
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mt-4 p-3 rounded-xl bg-[var(--color-surface-muted)] text-xs">
+            <div>
+              <span className="text-[var(--color-text-muted)] block">Compra</span>
+              <span className="font-bold">{formatCOP(product.purchasePrice)}</span>
+            </div>
+            <div>
+              <span className="text-[var(--color-text-muted)] block">Mínimo</span>
+              <span className="font-bold">{formatCOP(product.minSalePrice)}</span>
+            </div>
+            <div>
+              <span className="text-[var(--color-text-muted)] block">Venta</span>
+              <span className="font-bold text-[#e74c3c]">
+                {formatCOP(product.salePrice)}
+              </span>
+            </div>
+          </div>
+
+          {/* Variantes / Lotes por talla y costo */}
+          <div className="mt-4">
+            <p className="text-[11px] font-semibold text-[var(--color-text-muted)] mb-2">
+              Tallas y Lotes:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {product.variants.map((v) => {
+                const hasMultipleLots = (sizeCounts.get(v.size) ?? 0) > 1;
+                return (
+                  <div
+                    key={v.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-xs"
+                  >
+                    <span className="font-bold">{v.size}</span>
+                    {hasMultipleLots && (
+                      <span className="text-[10px] text-amber-600 font-semibold">
+                        ({formatCOP(v.purchasePrice)})
+                      </span>
+                    )}
+                    <span className="text-[var(--color-text-muted)]">•</span>
+                    <button
+                      type="button"
+                      onClick={() => onAdjustStock(v, Math.max(0, v.stock - 1))}
+                      disabled={v.stock === 0}
+                      className="w-5 h-5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 disabled:opacity-40 font-bold cursor-pointer"
+                      title="Restar 1"
+                    >
+                      -
+                    </button>
+                    <span className="font-bold min-w-[16px] text-center">
+                      {v.stock}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onAdjustStock(v, v.stock + 1)}
+                      className="w-5 h-5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-bold cursor-pointer"
+                      title="Sumar 1"
+                    >
+                      +
+                    </button>
+                    {v.reservedStock > 0 && (
+                      <span className="text-[10px] text-amber-600 font-semibold">
+                        +{v.reservedStock} ap.
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
+          <Button size="sm" variant="outline" onClick={() => onEdit(product)}>
+            <Pencil className="w-3.5 h-3.5" />
+            Editar
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => onDelete(product)}>
+            <Trash2 className="w-4 h-4 text-red-500" />
+          </Button>
+        </div>
+      </Card>
+    );
+  },
+);
+ProductCard.displayName = 'ProductCard';
+
+export const ProductsPage = () => {
+  const [search, setSearch] = useState('');
+  const [brandId, setBrandId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [sizeFilter, setSizeFilter] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [toDelete, setToDelete] = useState<Product | null>(null);
+
+  const { data: brands = [] } = useBrands();
+  const { data: categories = [] } = useCategories();
+  const { data: products = [], isLoading } = useProducts({
+    search,
+    brandId,
+    categoryId,
+    size: sizeFilter,
+    lowStockOnly,
+  });
+
+  const updateStock = useUpdateVariantStock();
+  const deleteProduct = useDeleteProduct();
+
+  const availableSizes = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => p.variants.forEach((v) => set.add(v.size)));
+    return Array.from(set).sort();
+  }, [products]);
+
+  const handleEdit = useCallback((p: Product) => {
+    setEditing(p);
+    setFormOpen(true);
+  }, []);
+
+  const handleCreate = useCallback(() => {
+    setEditing(null);
+    setFormOpen(true);
+  }, []);
+
+  const handleAdjustStock = useCallback(
+    (variant: ProductVariant, nextStock: number) => {
+      updateStock.mutate({ variantId: variant.id, stock: nextStock });
+    },
+    [updateStock],
+  );
+
+  const exportCsv = () => {
+    const headers = [
+      'Código',
+      'Nombre',
+      'Marca',
+      'Categoría',
+      'Talla',
+      'Costo Compra',
+      'Precio Mínimo',
+      'Precio Venta',
+      'Stock Disponible',
+      'Stock Apartado',
+    ];
+    const rows = products.flatMap((p) =>
+      p.variants.map((v) => [
+        p.code ?? '',
+        p.name,
+        p.brand.name,
+        p.category.name,
+        v.size,
+        v.purchasePrice,
+        v.effectiveMinSalePrice,
+        v.effectiveSalePrice,
+        v.stock,
+        v.reservedStock,
+      ]),
+    );
+    const csv = [
+      headers.join(','),
+      ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')),
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `inventario_catherino_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-display text-2xl font-bold">Inventario de Productos</h2>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            Control por talla, marca, categoría y lotes de costo de compra.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={exportCsv} disabled={products.length === 0}>
+            <Download className="w-4 h-4" />
+            Exportar CSV
+          </Button>
+          <Button onClick={handleCreate}>
+            <Plus className="w-4 h-4" />
+            Nuevo Producto
+          </Button>
+        </div>
+      </div>
+
+      {/* Filtros */}
+      <Card className="p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div className="relative lg:col-span-2">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nombre, código o color..."
+              className="w-full pl-10 pr-4 py-2.5 min-h-[44px] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-sm focus:outline-none focus:ring-2 focus:ring-[#e74c3c]/40"
+            />
+          </div>
+
+          <Select value={brandId} onChange={(e) => setBrandId(e.target.value)}>
+            <option value="">Todas las marcas</option>
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+          >
+            <option value="">Todas las categorías</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+
+          <div className="flex items-center gap-2">
+            <Select
+              value={sizeFilter}
+              onChange={(e) => setSizeFilter(e.target.value)}
+            >
+              <option value="">Talla</option>
+              {availableSizes.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+            <button
+              type="button"
+              onClick={() => setLowStockOnly((prev) => !prev)}
+              className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
+                lowStockOnly
+                  ? 'bg-[#e74c3c] text-white border-[#e74c3c]'
+                  : 'border-[var(--color-border)] hover:border-[#e74c3c]'
+              }`}
+            >
+              Bajo stock
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      {isLoading ? (
+        <SkeletonGrid count={6} />
+      ) : products.length === 0 ? (
+        <EmptyState
+          icon={<Package className="w-6 h-6" />}
+          title="No hay productos que coincidan"
+          description="Registra tus productos existentes o ingresa una factura de proveedor para poblar el inventario."
+          action={<Button onClick={handleCreate}>Agregar primer producto</Button>}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {products.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              onEdit={handleEdit}
+              onDelete={setToDelete}
+              onAdjustStock={handleAdjustStock}
+            />
+          ))}
+        </div>
+      )}
+
+      <ProductFormModal
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        product={editing}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(toDelete)}
+        onClose={() => setToDelete(null)}
+        onConfirm={async () => {
+          if (!toDelete) return;
+          await deleteProduct.mutateAsync(toDelete.id);
+          setToDelete(null);
+        }}
+        title="Eliminar Producto"
+        message={
+          toDelete
+            ? `¿Eliminar "${toDelete.name}"? Si tiene historial de ventas o facturas, se archivará preservando los registros contables.`
+            : ''
+        }
+        confirmLabel="Eliminar"
+        loading={deleteProduct.isPending}
+      />
+    </div>
+  );
+};
+
+export default ProductsPage;
