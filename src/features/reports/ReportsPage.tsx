@@ -54,6 +54,11 @@ export const ReportsPage = () => {
   const selectedNequiBalance = nequiBalances.find(
     (b) => b.account.toLowerCase() === fromNequi.trim().toLowerCase(),
   );
+  const maxWithdrawable = selectedNequiBalance
+    ? Math.max(0, selectedNequiBalance.pendingBalance)
+    : 0;
+  const exceedsBalance =
+    Boolean(fromNequi.trim()) && transferAmount > maxWithdrawable;
 
   const openTransferWithAccount = (account = '', suggestedAmount = 0) => {
     setFromNequi(account);
@@ -69,8 +74,18 @@ export const ReportsPage = () => {
       setTransferErr('Indica de cuál cuenta Nequi retiraste el dinero.');
       return;
     }
+    if (maxWithdrawable <= 0) {
+      setTransferErr('Esta cuenta Nequi no tiene saldo disponible para retirar.');
+      return;
+    }
     if (transferAmount <= 0) {
       setTransferErr('El monto a retirar debe ser mayor a cero.');
+      return;
+    }
+    if (transferAmount > maxWithdrawable) {
+      setTransferErr(
+        `No puedes retirar más del saldo disponible (${formatCOP(maxWithdrawable)}).`,
+      );
       return;
     }
     setTransferErr('');
@@ -606,9 +621,7 @@ export const ReportsPage = () => {
                       type="button"
                       onClick={() => {
                         setFromNequi(acc);
-                        if (bal && bal.pendingBalance > 0 && transferAmount === 0) {
-                          setTransferAmount(bal.pendingBalance);
-                        }
+                        setTransferErr('');
                       }}
                       className={`px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer ${
                         fromNequi === acc
@@ -643,11 +656,38 @@ export const ReportsPage = () => {
             )}
           </div>
 
-          <CurrencyInput
-            label="Monto retirado a Efectivo *"
-            value={transferAmount}
-            onChange={setTransferAmount}
-          />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--color-text)]">
+                Monto retirado a Efectivo *
+              </span>
+              <button
+                type="button"
+                disabled={maxWithdrawable <= 0}
+                onClick={() => {
+                  setTransferAmount(maxWithdrawable);
+                  setTransferErr('');
+                }}
+                className="text-xs font-semibold text-[#e74c3c] hover:underline disabled:opacity-40 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+              >
+                Retirar todo ({formatCOP(maxWithdrawable)})
+              </button>
+            </div>
+            <CurrencyInput
+              value={transferAmount}
+              onChange={(val) => {
+                setTransferAmount(val);
+                setTransferErr('');
+              }}
+              error={
+                exceedsBalance
+                  ? maxWithdrawable <= 0
+                    ? 'Esta cuenta no tiene saldo disponible para retirar.'
+                    : `No puedes retirar más del saldo disponible (${formatCOP(maxWithdrawable)}).`
+                  : undefined
+              }
+            />
+          </div>
 
           <Input
             type="date"
@@ -671,7 +711,13 @@ export const ReportsPage = () => {
             </Button>
             <Button
               onClick={handleCreateTransfer}
-              disabled={createTransfer.isPending}
+              disabled={
+                !fromNequi.trim() ||
+                maxWithdrawable <= 0 ||
+                transferAmount <= 0 ||
+                exceedsBalance ||
+                createTransfer.isPending
+              }
             >
               {createTransfer.isPending ? 'Guardando...' : 'Registrar Retiro'}
             </Button>
