@@ -76,6 +76,7 @@ export const SalesPage = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('EFECTIVO');
   const [nequiAccount, setNequiAccount] = useState('');
   const [mixedPayments, setMixedPayments] = useState<PaymentSplitInput[]>([]);
+  const [saleDate, setSaleDate] = useState(toLocalDateInputValue());
   const [notes, setNotes] = useState('');
   const [nequiError, setNequiError] = useState('');
 
@@ -174,6 +175,7 @@ export const SalesPage = () => {
     setPaymentMethod('EFECTIVO');
     setNequiAccount('');
     setMixedPayments([]);
+    setSaleDate(toLocalDateInputValue());
     setNotes('');
     setNequiError('');
   };
@@ -203,6 +205,7 @@ export const SalesPage = () => {
           }))
         : [],
     );
+    setSaleDate(toLocalDateInputValue(new Date(sale.saleDate)));
     setNotes(sale.notes ?? '');
     setNequiError('');
     setSaleModalOpen(true);
@@ -240,6 +243,15 @@ export const SalesPage = () => {
 
     setNequiError('');
 
+    const todayStr = toLocalDateInputValue();
+    const resolvedSaleDate = editingSale
+      ? saleDate === toLocalDateInputValue(new Date(editingSale.saleDate))
+        ? editingSale.saleDate
+        : new Date(`${saleDate}T12:00:00`).toISOString()
+      : saleDate === todayStr
+        ? new Date().toISOString()
+        : new Date(`${saleDate}T12:00:00`).toISOString();
+
     const payload = {
       paymentMethod,
       nequiAccount:
@@ -255,6 +267,7 @@ export const SalesPage = () => {
                   : undefined,
             }))
           : undefined,
+      saleDate: resolvedSaleDate,
       notes: notes.trim() || undefined,
       items: effectiveCart.map((c) => ({
         productVariantId: c.variant.id,
@@ -701,12 +714,20 @@ export const SalesPage = () => {
             }}
           />
 
-          <Input
-            label="Notas (opcional)"
-            placeholder="Observaciones de la venta..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              type="date"
+              label="Fecha de la Venta *"
+              value={saleDate}
+              onChange={(e) => setSaleDate(e.target.value)}
+            />
+            <Input
+              label="Notas (opcional)"
+              placeholder="Observaciones de la venta..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-[var(--color-border)]">
             <div>
