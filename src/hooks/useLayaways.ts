@@ -6,6 +6,8 @@ import type {
   Layaway,
   LayawayStatus,
   LayawaySummary,
+  PaymentMethod,
+  PaymentSplitInput,
 } from '../types';
 
 export const useLayaways = (filters: {
@@ -36,8 +38,9 @@ export const useCreateLayaway = () => {
       customerName: string;
       customerPhone?: string;
       initialPayment?: number;
-      paymentMethod?: DirectPaymentMethod;
+      paymentMethod?: PaymentMethod;
       nequiAccount?: string;
+      initialPayments?: PaymentSplitInput[];
       expiresAt?: string;
       notes?: string;
       items: Array<{
@@ -71,8 +74,9 @@ export const useAddLayawayPayment = () => {
     }: {
       id: string;
       amount: number;
-      paymentMethod: DirectPaymentMethod;
+      paymentMethod: PaymentMethod;
       nequiAccount?: string;
+      payments?: PaymentSplitInput[];
       notes?: string;
     }) =>
       apiRequest<Layaway>(`/layaways/${id}/payments`, {
@@ -100,8 +104,9 @@ export const useCompleteLayaway = () => {
       id: string;
       finalPayment?: {
         amount: number;
-        paymentMethod: DirectPaymentMethod;
+        paymentMethod: PaymentMethod;
         nequiAccount?: string;
+        payments?: PaymentSplitInput[];
       };
     }) =>
       apiRequest<Layaway>(`/layaways/${id}/complete`, {

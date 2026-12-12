@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  DollarSign,
   Download,
   Package,
   Pencil,
@@ -20,6 +21,7 @@ import Button from '../../components/ui/Button';
 import { Badge, Card } from '../../components/ui/Card';
 import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Select } from '../../components/ui/FormControls';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import ProductFormModal from './ProductFormModal';
 
 const ProductCard = React.memo(
@@ -199,6 +201,31 @@ export const ProductsPage = () => {
     return Array.from(set).sort();
   }, [products]);
 
+  const inventoryStats = useMemo(() => {
+    let valueAtCost = 0;
+    let valueAtSale = 0;
+    let totalUnits = 0;
+    let totalReserved = 0;
+    for (const p of products) {
+      for (const v of p.variants) {
+        valueAtCost += v.purchasePrice * v.stock;
+        valueAtSale += v.effectiveSalePrice * v.stock;
+        totalUnits += v.stock;
+        totalReserved += v.reservedStock;
+      }
+    }
+    return { valueAtCost, valueAtSale, totalUnits, totalReserved };
+  }, [products]);
+
+  const brandOptions = useMemo(
+    () => brands.map((b) => ({ value: b.id, label: b.name })),
+    [brands],
+  );
+  const categoryOptions = useMemo(
+    () => categories.map((c) => ({ value: c.id, label: c.name })),
+    [categories],
+  );
+
   const handleEdit = useCallback((p: Product) => {
     setEditing(p);
     setFormOpen(true);
@@ -278,6 +305,57 @@ export const ProductsPage = () => {
         </div>
       </div>
 
+      {/* Valor de Inventario */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[var(--color-text-muted)]">
+              Valor Inventario (al Costo)
+            </p>
+            <p className="font-display text-xl font-extrabold mt-0.5">
+              {formatCOP(inventoryStats.valueAtCost)}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+            <DollarSign className="w-5 h-5" />
+          </div>
+        </Card>
+
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[var(--color-text-muted)]">
+              Valor Potencial de Venta
+            </p>
+            <p className="font-display text-xl font-extrabold text-[#e74c3c] mt-0.5">
+              {formatCOP(inventoryStats.valueAtSale)}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-[#fdecea] dark:bg-red-950/50 text-[#e74c3c]">
+            <DollarSign className="w-5 h-5" />
+          </div>
+        </Card>
+
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[var(--color-text-muted)]">
+              Existencias Totales
+            </p>
+            <p className="font-display text-xl font-extrabold mt-0.5">
+              {inventoryStats.totalUnits} und.
+            </p>
+            <p className="text-[11px] text-[var(--color-text-muted)]">
+              {products.length} referencias
+              {inventoryStats.totalReserved > 0
+                ? ` • ${inventoryStats.totalReserved} en apartado`
+                : ''}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600">
+            <Package className="w-5 h-5" />
+          </div>
+        </Card>
+      </section>
+
       {/* Filtros */}
       <Card className="p-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
@@ -292,26 +370,23 @@ export const ProductsPage = () => {
             />
           </div>
 
-          <Select value={brandId} onChange={(e) => setBrandId(e.target.value)}>
-            <option value="">Todas las marcas</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </Select>
+          <SearchableSelect
+            placeholder="Todas las marcas"
+            searchPlaceholder="Buscar marca..."
+            options={brandOptions}
+            value={brandId}
+            onChange={setBrandId}
+            allowClear
+          />
 
-          <Select
+          <SearchableSelect
+            placeholder="Todas las categorías"
+            searchPlaceholder="Buscar categoría..."
+            options={categoryOptions}
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-          >
-            <option value="">Todas las categorías</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+            onChange={setCategoryId}
+            allowClear
+          />
 
           <div className="flex items-center gap-2">
             <Select

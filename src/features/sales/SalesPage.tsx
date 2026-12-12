@@ -10,8 +10,8 @@ import { useProducts } from '../../hooks/useProducts';
 import { useCancelSale, useCreateSale, useSales } from '../../hooks/useSales';
 import type {
   DateRangePeriod,
-  DirectPaymentMethod,
   PaymentMethod,
+  PaymentSplitInput,
   Product,
   ProductVariant,
 } from '../../types';
@@ -27,6 +27,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 interface CartLine {
   product: Product;
@@ -55,31 +56,23 @@ export const SalesPage = () => {
 
   // Modal Nueva Venta
   const [saleModalOpen, setSaleModalOpen] = useState(false);
-  const [productSearch, setProductSearch] = useState('');
   const [selectedProductId, setSelectedProductId] = useState('');
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [itemQty, setItemQty] = useState(1);
   const [itemPrice, setItemPrice] = useState(0);
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [paymentMethod, setPaymentMethod] =
-    useState<DirectPaymentMethod>('EFECTIVO');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('EFECTIVO');
   const [nequiAccount, setNequiAccount] = useState('');
+  const [mixedPayments, setMixedPayments] = useState<PaymentSplitInput[]>([]);
   const [notes, setNotes] = useState('');
   const [nequiError, setNequiError] = useState('');
 
   const [saleToCancel, setSaleToCancel] = useState<string | null>(null);
 
-  const filteredProducts = useMemo(() => {
-    const q = productSearch.trim().toLowerCase();
-    return products.filter(
-      (p) =>
-        p.totalStock > 0 &&
-        (!q ||
-          p.name.toLowerCase().includes(q) ||
-          (p.code ?? '').toLowerCase().includes(q) ||
-          p.brand.name.toLowerCase().includes(q)),
-    );
-  }, [products, productSearch]);
+  const availableProducts = useMemo(
+    () => products.filter((p) => p.totalStock > 0),
+    [products],
+  );
 
   const selectedProduct = products.find((p) => p.id === selectedProductId);
   const availableVariants = (selectedProduct?.variants ?? []).filter(
@@ -165,34 +158,74 @@ export const SalesPage = () => {
     setCart([]);
     setSelectedProductId('');
     setSelectedVariantId('');
-    setProductSearch('');
     setPaymentMethod('EFECTIVO');
     setNequiAccount('');
+    setMixedPayments([]);
     setNotes('');
     setNequiError('');
   };
 
   const handleSubmitSale = async () => {
     if (effectiveCart.length === 0) return;
+
     if (paymentMethod === 'NEQUI' && !nequiAccount.trim()) {
       setNequiError('Indica a cuál Nequi ingresó el pago.');
       return;
     }
+
+    if (paymentMethod === 'MIXTO') {
+      if (mixedPayments.length < 2) {
+        setNequiError('Agrega al menos dos partes para el pago mixto.');
+        return;
+      }
+      const sum = mixedPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      if (Math.abs(sum - cartTotal) > 0.5) {
+        setNequiError(
+          `La suma del pago mixto (${formatCOP(sum)}) debe coincidir con el total (${formatCOP(cartTotal)}).`,
+        );
+        return;
+      }
+      if (
+        mixedPayments.some(
+          (p) => p.paymentMethod === 'NEQUI' && !p.nequiAccount?.trim(),
+        )
+      ) {
+        setNequiError('Indica la cuenta Nequi en cada parte pagada por Nequi.');
+        return;
+      }
+    }
+
     setNequiError('');
 
-    await createSale.mutateAsync({
-      paymentMethod,
-      nequiAccount: paymentMethod === 'NEQUI' ? nequiAccount.trim() : undefined,
-      notes: notes.trim() || undefined,
-      items: effectiveCart.map((c) => ({
-        productVariantId: c.variant.id,
-        quantity: c.quantity,
-        unitSalePrice: c.unitSalePrice,
-      })),
-    });
+    try {
+      await createSale.mutateAsync({
+        paymentMethod,
+        nequiAccount:
+          paymentMethod === 'NEQUI' ? nequiAccount.trim() : undefined,
+        payments:
+          paymentMethod === 'MIXTO'
+            ? mixedPayments.map((p) => ({
+                amount: Number(p.amount),
+                paymentMethod: p.paymentMethod,
+                nequiAccount:
+                  p.paymentMethod === 'NEQUI'
+                    ? p.nequiAccount?.trim()
+                    : undefined,
+              }))
+            : undefined,
+        notes: notes.trim() || undefined,
+        items: effectiveCart.map((c) => ({
+          productVariantId: c.variant.id,
+          quantity: c.quantity,
+          unitSalePrice: c.unitSalePrice,
+        })),
+      });
 
-    resetSaleForm();
-    setSaleModalOpen(false);
+      resetSaleForm();
+      setSaleModalOpen(false);
+    } catch {
+      // Toast ya mostrado por onError
+    }
   };
 
   const periodTotal = sales.reduce((sum, s) => sum + s.totalAmount, 0);
@@ -337,6 +370,16 @@ export const SalesPage = () => {
                   {sale.nequiAccount && (
                     <Badge tone="info">{sale.nequiAccount}</Badge>
                   )}
+                  {sale.paymentMethod === 'MIXTO' &&
+                    sale.payments &&
+                    sale.payments.length > 0 &&
+                    sale.payments.map((sp) => (
+                      <Badge key={sp.id} tone="neutral">
+                        {sp.paymentMethod}
+                        {sp.nequiAccount ? ` (${sp.nequiAccount})` : ''}:{' '}
+                        {formatCOP(sp.amount)}
+                      </Badge>
+                    ))}
                   {sale.layaway && (
                     <Badge tone="warning">
                       Retiro Apartado: {sale.layaway.customerName}
@@ -394,28 +437,21 @@ export const SalesPage = () => {
         size="lg"
       >
         <div className="space-y-5">
-          {/* Buscador y selector de prenda */}
+          {/* Selector de prenda con buscador integrado */}
           <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] space-y-3">
-            <Input
-              label="Buscar prenda disponible"
-              placeholder="Escribe nombre, código o marca..."
-              value={productSearch}
-              onChange={(e) => setProductSearch(e.target.value)}
-            />
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Select
+              <SearchableSelect
                 label="Producto"
+                placeholder="Buscar o seleccionar producto..."
+                searchPlaceholder="Escribe nombre, código o marca..."
+                options={availableProducts.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  sublabel: `${p.brand.name}${p.code ? ` • ${p.code}` : ''} • ${p.totalStock} disp.`,
+                }))}
                 value={selectedProductId}
-                onChange={(e) => handleSelectProduct(e.target.value)}
-              >
-                <option value="">Selecciona producto...</option>
-                {filteredProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {p.brand.name} ({p.totalStock} disp.)
-                  </option>
-                ))}
-              </Select>
+                onChange={handleSelectProduct}
+              />
 
               <Select
                 label="Talla y Lote"
@@ -517,6 +553,13 @@ export const SalesPage = () => {
             }}
             onChangeNequiAccount={setNequiAccount}
             nequiError={nequiError}
+            allowMixed
+            totalAmount={cartTotal}
+            mixedPayments={mixedPayments}
+            onChangeMixedPayments={(splits) => {
+              setMixedPayments(splits);
+              setNequiError('');
+            }}
           />
 
           <Input

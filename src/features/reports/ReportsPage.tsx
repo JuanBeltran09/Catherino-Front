@@ -1,13 +1,7 @@
 import { Suspense, lazy, useState } from 'react';
-import {
-  BookmarkCheck,
-  Info,
-  Smartphone,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react';
+import { Smartphone, TrendingUp, Wallet } from 'lucide-react';
 import { useFinanceSummary } from '../../hooks/useReports';
-import type { DateRangePeriod } from '../../types';
+import type { DateRangePeriod, DirectPaymentMethod } from '../../types';
 import { formatCOP, toLocalDateInputValue } from '../../utils/formatters';
 import { Badge, Card } from '../../components/ui/Card';
 import { SkeletonGrid } from '../../components/ui/Feedback';
@@ -15,11 +9,14 @@ import { Input } from '../../components/ui/FormControls';
 
 const ReportsCharts = lazy(() => import('./ReportsCharts'));
 
+type CashFlowFilter = 'ALL' | DirectPaymentMethod;
+
 export const ReportsPage = () => {
-  const [period, setPeriod] = useState<DateRangePeriod>('month');
+  const [period, setPeriod] = useState<DateRangePeriod>('day');
   const [refDate, setRefDate] = useState(toLocalDateInputValue());
   const [startDate, setStartDate] = useState(toLocalDateInputValue());
   const [endDate, setEndDate] = useState(toLocalDateInputValue());
+  const [cashFilter, setCashFilter] = useState<CashFlowFilter>('ALL');
 
   const { data: summary, isLoading } = useFinanceSummary({
     period,
@@ -27,6 +24,20 @@ export const ReportsPage = () => {
     startDate: period === 'custom' ? startDate : undefined,
     endDate: period === 'custom' ? endDate : undefined,
   });
+
+  const filteredCashIn = summary
+    ? cashFilter === 'ALL'
+      ? summary.cashFlow.totalCashIn
+      : summary.cashFlow.byPaymentMethod[cashFilter]
+    : 0;
+
+  const filteredCashOut = summary
+    ? cashFilter === 'ALL'
+      ? summary.cashFlow.totalCashOut
+      : summary.cashFlow.expensesByPaymentMethod[cashFilter]
+    : 0;
+
+  const filteredCashNet = filteredCashIn - filteredCashOut;
 
   return (
     <div className="space-y-6">
@@ -36,7 +47,7 @@ export const ReportsPage = () => {
             Reportes, Ganancias y Flujo de Caja
           </h2>
           <p className="text-sm text-[var(--color-text-muted)]">
-            Utilidad real calculada con el costo histórico de cada prenda vendida, separada del dinero en caja y apartados.
+            Utilidad real con costo histórico congelado, flujo de caja y desglose por cuenta Nequi.
           </p>
         </div>
       </div>
@@ -91,41 +102,25 @@ export const ReportsPage = () => {
         )}
       </Card>
 
-      {/* Nota contable clara sobre apartados */}
-      <div className="p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900 flex items-start gap-3 text-xs text-sky-900 dark:text-sky-200">
-        <Info className="w-5 h-5 shrink-0 text-sky-600 mt-0.5" />
-        <div className="space-y-1">
-          <p className="font-bold">
-            ¿Por qué se separan Ventas/Ganancias del Flujo de Caja?
-          </p>
-          <p>
-            En <strong>Flujo de Caja Real</strong>, cada abono de un apartado suma exactamente en la fecha en que el cliente entregó el dinero (Efectivo, Tarjeta o cuenta Nequi). En <strong>Ventas y Ganancias</strong>, la venta completa se reconoce el día en que el cliente retira la prenda. Por ejemplo, si un apartado de $100.000 recibió $40.000 de abono hace días y $60.000 hoy al retirarlo, hoy entran <strong>$60.000 a Caja</strong> (sin duplicar los $40.000 previos), mientras en <strong>Ventas/Ganancias</strong> hoy se reconoce la venta de <strong>$100.000</strong>.
-          </p>
-        </div>
-      </div>
-
       {isLoading || !summary ? (
         <SkeletonGrid count={4} />
       ) : (
         <>
-          {/* Dos bloques principales */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Bloque 1: Ventas Devengadas y Ganancias */}
             <Card className="p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2.5 rounded-xl bg-[#fdecea] dark:bg-red-950/50 text-[#e74c3c]">
-                    <TrendingUp className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-display text-lg font-bold">
-                      Ventas Devengadas y Ganancias
-                    </h3>
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      {summary.accrued.salesCount} ventas cerradas • Margen bruto{' '}
-                      {summary.accrued.grossMarginPct}%
-                    </p>
-                  </div>
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-xl bg-[#fdecea] dark:bg-red-950/50 text-[#e74c3c]">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-lg font-bold">
+                    Ventas Devengadas y Ganancias
+                  </h3>
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    {summary.accrued.salesCount} ventas cerradas • Margen bruto{' '}
+                    {summary.accrued.grossMarginPct}%
+                  </p>
                 </div>
               </div>
 
@@ -189,7 +184,7 @@ export const ReportsPage = () => {
               </div>
             </Card>
 
-            {/* Bloque 2: Flujo de Caja Real y Cuentas Nequi */}
+            {/* Bloque 2: Flujo de Caja Real (Ventas + Apartados retirados - Gastos) */}
             <Card className="p-6 space-y-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600">
@@ -197,61 +192,74 @@ export const ReportsPage = () => {
                 </div>
                 <div>
                   <h3 className="font-display text-lg font-bold">
-                    Flujo de Caja Real (Dinero Recibido)
+                    Flujo de Caja Real
                   </h3>
                   <p className="text-xs text-[var(--color-text-muted)]">
-                    Entradas y salidas reales en efectivo, tarjeta y cuentas Nequi
+                    Ventas y apartados retirados menos gastos del período
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-2.5 text-sm pt-2">
+              {/* Selector de método de pago */}
+              <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[var(--color-surface-muted)] border border-[var(--color-border)]">
+                {(
+                  [
+                    ['ALL', 'Todos'],
+                    ['EFECTIVO', 'Efectivo'],
+                    ['TARJETA', 'Tarjeta'],
+                    ['NEQUI', 'Nequi'],
+                  ] as Array<[CashFlowFilter, string]>
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setCashFilter(val)}
+                    className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      cashFilter === val
+                        ? 'bg-[#e74c3c] text-white shadow-xs'
+                        : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2.5 text-sm">
                 <div className="flex justify-between">
                   <span className="text-[var(--color-text-muted)]">
-                    Entradas por ventas directas
+                    Entradas{' '}
+                    {cashFilter === 'ALL'
+                      ? 'totales (ventas y retiros)'
+                      : `(${cashFilter})`}
                   </span>
-                  <span className="font-semibold">
-                    {formatCOP(summary.cashFlow.directSalesCashIn)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--color-text-muted)]">
-                    Entradas por abonos de apartados (en estas fechas)
-                  </span>
-                  <span className="font-semibold">
-                    {formatCOP(summary.cashFlow.layawayPaymentsCashIn)}
-                  </span>
-                </div>
-                <div className="flex justify-between font-bold pt-2 border-t border-[var(--color-border)]">
-                  <span>Total Dinero Ingresado</span>
-                  <span className="text-emerald-600">
-                    {formatCOP(summary.cashFlow.totalCashIn)}
+                  <span className="font-bold text-emerald-600">
+                    {formatCOP(filteredCashIn)}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-[var(--color-text-muted)]">
-                    Salidas por gastos + devoluciones de apartados
+                    Salidas por gastos{' '}
+                    {cashFilter === 'ALL' ? 'del período' : `(${cashFilter})`}
                   </span>
                   <span className="text-red-500 font-semibold">
-                    -{formatCOP(summary.cashFlow.totalCashOut)}
+                    -{formatCOP(filteredCashOut)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center pt-3 border-t border-[var(--color-border)]">
                   <span className="font-display font-bold text-base">
-                    Flujo Neto de Caja
+                    {cashFilter === 'ALL'
+                      ? 'Flujo Neto de Caja'
+                      : `Neto ${cashFilter}`}
                   </span>
                   <span className="font-display text-2xl font-extrabold">
-                    {formatCOP(summary.cashFlow.netCashFlow)}
+                    {formatCOP(filteredCashNet)}
                   </span>
                 </div>
               </div>
 
-              {/* Desglose por método y cuenta Nequi */}
-              <div className="pt-3 border-t border-[var(--color-border)] space-y-2">
-                <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">
-                  Ingresos por Método de Pago
-                </p>
-                <div className="grid grid-cols-3 gap-2 text-xs">
+              {cashFilter === 'ALL' && (
+                <div className="grid grid-cols-3 gap-2 text-xs pt-2 border-t border-[var(--color-border)]">
                   <div className="p-2.5 rounded-xl bg-[var(--color-surface-muted)]">
                     <span className="text-[var(--color-text-muted)] block">
                       Efectivo
@@ -270,76 +278,44 @@ export const ReportsPage = () => {
                   </div>
                   <div className="p-2.5 rounded-xl bg-[var(--color-surface-muted)]">
                     <span className="text-[var(--color-text-muted)] block">
-                      Total Nequi
+                      Nequi
                     </span>
                     <span className="font-bold text-[#e74c3c]">
                       {formatCOP(summary.cashFlow.byPaymentMethod.NEQUI)}
                     </span>
                   </div>
                 </div>
+              )}
 
-                {summary.cashFlow.byNequiAccount.length > 0 && (
-                  <div className="space-y-1.5 pt-2">
-                    <p className="text-xs font-semibold flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5 text-[#e74c3c]" />
-                      Detalle por Cuenta Nequi:
+              {(cashFilter === 'NEQUI' ||
+                (cashFilter === 'ALL' &&
+                  summary.cashFlow.byNequiAccount.length > 0)) && (
+                <div className="space-y-1.5 pt-2 border-t border-[var(--color-border)]">
+                  <p className="text-xs font-semibold flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-[#e74c3c]" />
+                    Desglose por Cuenta Nequi:
+                  </p>
+                  {summary.cashFlow.byNequiAccount.length === 0 ? (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      No hay entradas por Nequi en este período.
                     </p>
-                    {summary.cashFlow.byNequiAccount.map((nq) => (
+                  ) : (
+                    summary.cashFlow.byNequiAccount.map((nq) => (
                       <div
                         key={nq.account}
-                        className="flex items-center justify-between text-xs p-2 rounded-lg bg-[var(--color-surface-muted)]"
+                        className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-[var(--color-surface-muted)]"
                       >
                         <span className="font-semibold">{nq.account}</span>
-                        <div className="text-right">
-                          <span className="font-bold">{formatCOP(nq.total)}</span>
-                          <span className="text-[11px] text-[var(--color-text-muted)] ml-2">
-                            (Ventas: {formatCOP(nq.directSales)} • Abonos:{' '}
-                            {formatCOP(nq.layawayPayments)})
-                          </span>
-                        </div>
+                        <span className="font-bold text-[#e74c3c]">
+                          {formatCOP(nq.total)}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                    ))
+                  )}
+                </div>
+              )}
             </Card>
           </div>
-
-          {/* Bloque 3: Control actual de apartados */}
-          <Card className="p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/50 text-amber-600">
-                <BookmarkCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-display text-base font-bold">
-                  Estado Actual de Apartados Activos
-                </h3>
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {summary.layawaysControl.activeCount} apartados activos •{' '}
-                  {summary.layawaysControl.reservedItemsCount} prendas reservadas
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-4 text-sm">
-              <div>
-                <span className="text-xs text-[var(--color-text-muted)] block">
-                  Dinero en Apartados
-                </span>
-                <span className="font-display font-extrabold text-[#e74c3c]">
-                  {formatCOP(summary.layawaysControl.heldAmount)}
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-[var(--color-text-muted)] block">
-                  Saldo por Cobrar
-                </span>
-                <span className="font-display font-extrabold">
-                  {formatCOP(summary.layawaysControl.pendingBalance)}
-                </span>
-              </div>
-            </div>
-          </Card>
 
           {/* Gráficos Recharts con React.lazy */}
           <Suspense

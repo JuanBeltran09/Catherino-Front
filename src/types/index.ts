@@ -97,6 +97,19 @@ export interface SaleItem {
   };
 }
 
+export interface PaymentSplitInput {
+  amount: number;
+  paymentMethod: DirectPaymentMethod;
+  nequiAccount?: string;
+}
+
+export interface SalePayment {
+  id: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  nequiAccount: string | null;
+}
+
 export interface Sale {
   id: string;
   saleDate: string;
@@ -110,6 +123,7 @@ export interface Sale {
   cancelled: boolean;
   cancelledAt: string | null;
   layaway?: { id: string; customerName: string } | null;
+  payments?: SalePayment[];
   items: SaleItem[];
 }
 
@@ -211,17 +225,28 @@ export interface FinanceSummaryReport {
   };
   cashFlow: {
     directSalesCashIn: number;
-    layawayPaymentsCashIn: number;
     totalCashIn: number;
     expensesCashOut: number;
-    layawayRefundsCashOut: number;
     totalCashOut: number;
     netCashFlow: number;
     byPaymentMethod: Record<DirectPaymentMethod, number>;
+    expensesByPaymentMethod: Record<DirectPaymentMethod, number>;
     byNequiAccount: Array<{
       account: string;
-      directSales: number;
-      layawayPayments: number;
+      total: number;
+    }>;
+    expensesByNequiAccount: Array<{
+      account: string;
+      total: number;
+    }>;
+  };
+  layawaysFlow: {
+    paymentsIn: number;
+    refundsOut: number;
+    netLayawayFlow: number;
+    byPaymentMethod: Record<DirectPaymentMethod, number>;
+    byNequiAccount: Array<{
+      account: string;
       total: number;
     }>;
   };
@@ -251,6 +276,9 @@ export interface FinanceSummaryReport {
 
 export interface DashboardData {
   today: {
+    cashSales: number;
+    cashExpenses: number;
+    cashOnHand: number;
     accruedSales: number;
     salesCount: number;
     grossProfit: number;

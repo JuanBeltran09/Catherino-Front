@@ -9,6 +9,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 import CreateInvoiceModal from './CreateInvoiceModal';
 
 export const InvoicesPage = () => {
@@ -53,14 +54,14 @@ export const InvoicesPage = () => {
 
       <Card className="p-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Select value={brandId} onChange={(e) => setBrandId(e.target.value)}>
-            <option value="">Todas las marcas</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </Select>
+          <SearchableSelect
+            placeholder="Todas las marcas"
+            searchPlaceholder="Buscar marca..."
+            options={brands.map((b) => ({ value: b.id, label: b.name }))}
+            value={brandId}
+            onChange={setBrandId}
+            allowClear
+          />
 
           <Select
             value={statusFilter}

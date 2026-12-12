@@ -19,14 +19,14 @@ import { useTheme } from '../../hooks/useTheme';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Inicio', icon: LayoutDashboard },
-  { to: '/products', label: 'Productos', icon: Package },
-  { to: '/categories', label: 'Categorías', icon: FolderTree },
-  { to: '/brands', label: 'Marcas', icon: Tag },
-  { to: '/invoices', label: 'Facturas', icon: FileSpreadsheet },
   { to: '/sales', label: 'Ventas', icon: ShoppingBag },
   { to: '/layaways', label: 'Apartados', icon: BookmarkCheck },
+  { to: '/invoices', label: 'Facturas', icon: FileSpreadsheet },
   { to: '/expenses', label: 'Gastos', icon: Receipt },
   { to: '/reports', label: 'Reportes y Ganancias', icon: BarChart3 },
+  { to: '/products', label: 'Productos', icon: Package },
+  { to: '/brands', label: 'Marcas', icon: Tag },
+  { to: '/categories', label: 'Categorías', icon: FolderTree },
 ];
 
 export const DashboardLayout = ({ children }: { children: ReactNode }) => {

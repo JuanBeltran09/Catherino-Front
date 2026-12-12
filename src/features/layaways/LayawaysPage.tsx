@@ -21,6 +21,8 @@ import type {
   DirectPaymentMethod,
   Layaway,
   LayawayStatus,
+  PaymentMethod,
+  PaymentSplitInput,
   Product,
   ProductVariant,
 } from '../../types';
@@ -32,6 +34,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 interface LayawayCartItem {
   product: Product;
@@ -67,21 +70,24 @@ export const LayawaysPage = () => {
   const [itemPrice, setItemPrice] = useState(0);
   const [cart, setCart] = useState<LayawayCartItem[]>([]);
   const [initialPayment, setInitialPayment] = useState(0);
-  const [initMethod, setInitMethod] = useState<DirectPaymentMethod>('EFECTIVO');
+  const [initMethod, setInitMethod] = useState<PaymentMethod>('EFECTIVO');
   const [initNequi, setInitNequi] = useState('');
+  const [initMixed, setInitMixed] = useState<PaymentSplitInput[]>([]);
   const [initNequiErr, setInitNequiErr] = useState('');
 
   // Modal Abonar
   const [paymentTarget, setPaymentTarget] = useState<Layaway | null>(null);
   const [payAmount, setPayAmount] = useState(0);
-  const [payMethod, setPayMethod] = useState<DirectPaymentMethod>('EFECTIVO');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('EFECTIVO');
   const [payNequi, setPayNequi] = useState('');
+  const [payMixed, setPayMixed] = useState<PaymentSplitInput[]>([]);
   const [payNequiErr, setPayNequiErr] = useState('');
 
   // Modal Retirar
   const [completeTarget, setCompleteTarget] = useState<Layaway | null>(null);
-  const [finalMethod, setFinalMethod] = useState<DirectPaymentMethod>('EFECTIVO');
+  const [finalMethod, setFinalMethod] = useState<PaymentMethod>('EFECTIVO');
   const [finalNequi, setFinalNequi] = useState('');
+  const [finalMixed, setFinalMixed] = useState<PaymentSplitInput[]>([]);
   const [finalNequiErr, setFinalNequiErr] = useState('');
 
   // Modal Cancelar
@@ -149,6 +155,27 @@ export const LayawaysPage = () => {
     ]);
   };
 
+  const validateMixedSplits = (
+    splits: PaymentSplitInput[],
+    expectedTotal: number,
+  ): string | null => {
+    if (splits.length < 2) {
+      return 'Agrega al menos dos partes para el pago mixto.';
+    }
+    const sum = splits.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    if (Math.abs(sum - expectedTotal) > 0.5) {
+      return `La suma del pago mixto (${formatCOP(sum)}) debe coincidir con ${formatCOP(expectedTotal)}.`;
+    }
+    if (
+      splits.some(
+        (p) => p.paymentMethod === 'NEQUI' && !p.nequiAccount?.trim(),
+      )
+    ) {
+      return 'Indica la cuenta Nequi en cada parte pagada por Nequi.';
+    }
+    return null;
+  };
+
   const handleCreateLayaway = async () => {
     if (!customerName.trim() || effectiveCart.length === 0) return;
     if (initialPayment > cartTotal) return;
@@ -156,36 +183,59 @@ export const LayawaysPage = () => {
       setInitNequiErr('Especifica la cuenta Nequi del abono inicial.');
       return;
     }
+    if (initialPayment > 0 && initMethod === 'MIXTO') {
+      const err = validateMixedSplits(initMixed, initialPayment);
+      if (err) {
+        setInitNequiErr(err);
+        return;
+      }
+    }
     setInitNequiErr('');
 
-    await createLayaway.mutateAsync({
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim() || undefined,
-      initialPayment,
-      paymentMethod: initialPayment > 0 ? initMethod : undefined,
-      nequiAccount:
-        initialPayment > 0 && initMethod === 'NEQUI'
-          ? initNequi.trim()
+    try {
+      await createLayaway.mutateAsync({
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim() || undefined,
+        initialPayment,
+        paymentMethod: initialPayment > 0 ? initMethod : undefined,
+        nequiAccount:
+          initialPayment > 0 && initMethod === 'NEQUI'
+            ? initNequi.trim()
+            : undefined,
+        initialPayments:
+          initialPayment > 0 && initMethod === 'MIXTO'
+            ? initMixed.map((p) => ({
+                amount: Number(p.amount),
+                paymentMethod: p.paymentMethod,
+                nequiAccount:
+                  p.paymentMethod === 'NEQUI'
+                    ? p.nequiAccount?.trim()
+                    : undefined,
+              }))
+            : undefined,
+        expiresAt: expiresAt
+          ? new Date(`${expiresAt}T18:00:00`).toISOString()
           : undefined,
-      expiresAt: expiresAt
-        ? new Date(`${expiresAt}T18:00:00`).toISOString()
-        : undefined,
-      items: effectiveCart.map((c) => ({
-        productVariantId: c.variant.id,
-        quantity: c.quantity,
-        agreedUnitPrice: c.agreedUnitPrice,
-      })),
-    });
+        items: effectiveCart.map((c) => ({
+          productVariantId: c.variant.id,
+          quantity: c.quantity,
+          agreedUnitPrice: c.agreedUnitPrice,
+        })),
+      });
 
-    setCustomerName('');
-    setCustomerPhone('');
-    setExpiresAt('');
-    setSelectedProdId('');
-    setSelectedVarId('');
-    setCart([]);
-    setInitialPayment(0);
-    setInitNequi('');
-    setCreateOpen(false);
+      setCustomerName('');
+      setCustomerPhone('');
+      setExpiresAt('');
+      setSelectedProdId('');
+      setSelectedVarId('');
+      setCart([]);
+      setInitialPayment(0);
+      setInitNequi('');
+      setInitMixed([]);
+      setCreateOpen(false);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   const handleAddPayment = async () => {
@@ -194,15 +244,38 @@ export const LayawaysPage = () => {
       setPayNequiErr('Indica la cuenta Nequi.');
       return;
     }
+    if (payMethod === 'MIXTO') {
+      const err = validateMixedSplits(payMixed, payAmount);
+      if (err) {
+        setPayNequiErr(err);
+        return;
+      }
+    }
     setPayNequiErr('');
 
-    await addPayment.mutateAsync({
-      id: paymentTarget.id,
-      amount: payAmount,
-      paymentMethod: payMethod,
-      nequiAccount: payMethod === 'NEQUI' ? payNequi.trim() : undefined,
-    });
-    setPaymentTarget(null);
+    try {
+      await addPayment.mutateAsync({
+        id: paymentTarget.id,
+        amount: payAmount,
+        paymentMethod: payMethod,
+        nequiAccount: payMethod === 'NEQUI' ? payNequi.trim() : undefined,
+        payments:
+          payMethod === 'MIXTO'
+            ? payMixed.map((p) => ({
+                amount: Number(p.amount),
+                paymentMethod: p.paymentMethod,
+                nequiAccount:
+                  p.paymentMethod === 'NEQUI'
+                    ? p.nequiAccount?.trim()
+                    : undefined,
+              }))
+            : undefined,
+      });
+      setPaymentTarget(null);
+      setPayMixed([]);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   const handleComplete = async () => {
@@ -212,21 +285,44 @@ export const LayawaysPage = () => {
       setFinalNequiErr('Indica la cuenta Nequi del saldo final.');
       return;
     }
+    if (balance > 0 && finalMethod === 'MIXTO') {
+      const err = validateMixedSplits(finalMixed, balance);
+      if (err) {
+        setFinalNequiErr(err);
+        return;
+      }
+    }
     setFinalNequiErr('');
 
-    await completeLayaway.mutateAsync({
-      id: completeTarget.id,
-      finalPayment:
-        balance > 0
-          ? {
-              amount: balance,
-              paymentMethod: finalMethod,
-              nequiAccount:
-                finalMethod === 'NEQUI' ? finalNequi.trim() : undefined,
-            }
-          : undefined,
-    });
-    setCompleteTarget(null);
+    try {
+      await completeLayaway.mutateAsync({
+        id: completeTarget.id,
+        finalPayment:
+          balance > 0
+            ? {
+                amount: balance,
+                paymentMethod: finalMethod,
+                nequiAccount:
+                  finalMethod === 'NEQUI' ? finalNequi.trim() : undefined,
+                payments:
+                  finalMethod === 'MIXTO'
+                    ? finalMixed.map((p) => ({
+                        amount: Number(p.amount),
+                        paymentMethod: p.paymentMethod,
+                        nequiAccount:
+                          p.paymentMethod === 'NEQUI'
+                            ? p.nequiAccount?.trim()
+                            : undefined,
+                      }))
+                    : undefined,
+              }
+            : undefined,
+      });
+      setCompleteTarget(null);
+      setFinalMixed([]);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   const handleCancel = async () => {
@@ -546,18 +642,18 @@ export const LayawaysPage = () => {
 
           <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Select
+              <SearchableSelect
                 label="Prenda"
+                placeholder="Buscar o seleccionar producto..."
+                searchPlaceholder="Escribe nombre, código o marca..."
+                options={availableProducts.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  sublabel: `${p.brand.name}${p.code ? ` • ${p.code}` : ''} • ${p.totalStock} disp.`,
+                }))}
                 value={selectedProdId}
-                onChange={(e) => handleSelectProduct(e.target.value)}
-              >
-                <option value="">Selecciona producto...</option>
-                {availableProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — {p.brand.name} ({p.totalStock} disp.)
-                  </option>
-                ))}
-              </Select>
+                onChange={handleSelectProduct}
+              />
 
               <Select
                 label="Talla y Lote"
@@ -649,9 +745,19 @@ export const LayawaysPage = () => {
                 label="Método del Abono Inicial"
                 paymentMethod={initMethod}
                 nequiAccount={initNequi}
-                onChangeMethod={setInitMethod}
+                onChangeMethod={(m) => {
+                  setInitMethod(m);
+                  setInitNequiErr('');
+                }}
                 onChangeNequiAccount={setInitNequi}
                 nequiError={initNequiErr}
+                allowMixed
+                totalAmount={initialPayment}
+                mixedPayments={initMixed}
+                onChangeMixedPayments={(splits) => {
+                  setInitMixed(splits);
+                  setInitNequiErr('');
+                }}
               />
             )}
           </div>
@@ -701,9 +807,19 @@ export const LayawaysPage = () => {
           <PaymentMethodSelector
             paymentMethod={payMethod}
             nequiAccount={payNequi}
-            onChangeMethod={setPayMethod}
+            onChangeMethod={(m) => {
+              setPayMethod(m);
+              setPayNequiErr('');
+            }}
             onChangeNequiAccount={setPayNequi}
             nequiError={payNequiErr}
+            allowMixed
+            totalAmount={payAmount}
+            mixedPayments={payMixed}
+            onChangeMixedPayments={(splits) => {
+              setPayMixed(splits);
+              setPayNequiErr('');
+            }}
           />
           <div className="flex justify-end gap-3 pt-2">
             <Button variant="outline" onClick={() => setPaymentTarget(null)}>
@@ -748,9 +864,19 @@ export const LayawaysPage = () => {
                   label="Método del Pago Final"
                   paymentMethod={finalMethod}
                   nequiAccount={finalNequi}
-                  onChangeMethod={setFinalMethod}
+                  onChangeMethod={(m) => {
+                    setFinalMethod(m);
+                    setFinalNequiErr('');
+                  }}
                   onChangeNequiAccount={setFinalNequi}
                   nequiError={finalNequiErr}
+                  allowMixed
+                  totalAmount={completeTarget.pendingBalance}
+                  mixedPayments={finalMixed}
+                  onChangeMixedPayments={(splits) => {
+                    setFinalMixed(splits);
+                    setFinalNequiErr('');
+                  }}
                 />
               </>
             ) : (
@@ -816,7 +942,9 @@ export const LayawaysPage = () => {
                     label="¿Cómo se devolvió?"
                     paymentMethod={refundMethod}
                     nequiAccount={refundNequi}
-                    onChangeMethod={setRefundMethod}
+                    onChangeMethod={(m) =>
+                      setRefundMethod(m as DirectPaymentMethod)
+                    }
                     onChangeNequiAccount={setRefundNequi}
                     nequiError={refundNequiErr}
                   />

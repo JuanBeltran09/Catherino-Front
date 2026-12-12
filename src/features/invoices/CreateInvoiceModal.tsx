@@ -16,6 +16,7 @@ import Button from '../../components/ui/Button';
 import CurrencyInput from '../../components/ui/CurrencyInput';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const sizeQtySchema = z.object({
   size: z.string().trim().min(1, 'Talla requerida'),
@@ -359,18 +360,21 @@ export const CreateInvoiceModal = ({
           {/* Datos cabecera de factura */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="lg:col-span-2 flex items-end gap-2">
-              <Select
-                label="Marca / Empresa de la Factura *"
-                {...register('brandId')}
-                error={errors.brandId?.message}
-              >
-                <option value="">Selecciona marca...</option>
-                {brands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                control={control}
+                name="brandId"
+                render={({ field }) => (
+                  <SearchableSelect
+                    label="Marca / Empresa de la Factura *"
+                    placeholder="Selecciona marca..."
+                    searchPlaceholder="Buscar marca..."
+                    options={brands.map((b) => ({ value: b.id, label: b.name }))}
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={errors.brandId?.message}
+                  />
+                )}
+              />
               <Button
                 type="button"
                 variant="outline"
@@ -526,11 +530,17 @@ export const CreateInvoiceModal = ({
 
                   {row?.mode === 'existing' ? (
                     <div className="space-y-3">
-                      <Select
+                      <SearchableSelect
                         label="Producto Existente *"
+                        placeholder="Selecciona producto..."
+                        searchPlaceholder="Buscar producto por nombre o código..."
+                        options={brandProducts.map((p) => ({
+                          value: p.id,
+                          label: p.name,
+                          sublabel: `${p.brand.name}${p.code ? ` • ${p.code}` : ''} • Costo: ${formatCOP(p.purchasePrice)}`,
+                        }))}
                         value={row.productId ?? ''}
-                        onChange={(e) => {
-                          const prodId = e.target.value;
+                        onChange={(prodId) => {
                           setValue(`items.${index}.productId`, prodId, {
                             shouldValidate: true,
                           });
@@ -553,15 +563,7 @@ export const CreateInvoiceModal = ({
                           }
                         }}
                         error={rowErrors?.productId?.message}
-                      >
-                        <option value="">Selecciona producto...</option>
-                        {brandProducts.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.brand.name}) — Costo actual:{' '}
-                            {formatCOP(p.purchasePrice)}
-                          </option>
-                        ))}
-                      </Select>
+                      />
 
                       {hasCostChangeWithStock && !isEditing && (
                         <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
@@ -584,11 +586,16 @@ export const CreateInvoiceModal = ({
                         error={rowErrors?.newName?.message}
                       />
                       <div className="flex items-end gap-1.5">
-                        <Select
+                        <SearchableSelect
                           label="Categoría *"
+                          placeholder="Categoría..."
+                          searchPlaceholder="Buscar categoría..."
+                          options={categories.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          }))}
                           value={row?.newCategoryId ?? ''}
-                          onChange={(e) => {
-                            const catId = e.target.value;
+                          onChange={(catId) => {
                             setValue(`items.${index}.newCategoryId`, catId, {
                               shouldValidate: true,
                             });
@@ -600,14 +607,7 @@ export const CreateInvoiceModal = ({
                             }
                           }}
                           error={rowErrors?.newCategoryId?.message}
-                        >
-                          <option value="">Categoría...</option>
-                          {categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </Select>
+                        />
                         <Button
                           type="button"
                           variant="outline"

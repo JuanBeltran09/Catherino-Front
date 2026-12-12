@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
   BookmarkCheck,
-  DollarSign,
   FileSpreadsheet,
   Package,
   ShoppingBag,
@@ -44,6 +44,14 @@ export const DashboardPage = () => {
 
   const kpis = [
     {
+      title: 'Efectivo en el Día',
+      value: formatCOP(data.today.cashOnHand),
+      sub: `Ventas ef.: ${formatCOP(data.today.cashSales)} • Gastos ef.: -${formatCOP(data.today.cashExpenses)}`,
+      icon: Banknote,
+      accent: 'text-emerald-700 bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300',
+      link: '/reports',
+    },
+    {
       title: 'Ventas Devengadas Hoy',
       value: formatCOP(data.today.accruedSales),
       sub: `${data.today.salesCount} ventas • Utilidad: ${formatCOP(data.today.grossProfit)}`,
@@ -56,7 +64,7 @@ export const DashboardPage = () => {
       value: formatCOP(data.today.cashIn),
       sub: `Neto hoy (menos gastos): ${formatCOP(data.today.netCashFlow)}`,
       icon: Wallet,
-      accent: 'text-emerald-600 bg-emerald-100 dark:bg-emerald-950/50',
+      accent: 'text-sky-600 bg-sky-100 dark:bg-sky-950/50',
       link: '/reports',
     },
     {
@@ -66,14 +74,6 @@ export const DashboardPage = () => {
       icon: BookmarkCheck,
       accent: 'text-amber-600 bg-amber-100 dark:bg-amber-950/50',
       link: '/layaways',
-    },
-    {
-      title: 'Valor Inventario (al Costo)',
-      value: formatCOP(data.inventory.inventoryValueAtCost),
-      sub: `${data.inventory.totalProducts} referencias • ${data.inventory.totalUnits} prendas`,
-      icon: DollarSign,
-      accent: 'text-slate-700 bg-slate-200 dark:bg-slate-800 dark:text-slate-200',
-      link: '/products',
     },
   ];
 

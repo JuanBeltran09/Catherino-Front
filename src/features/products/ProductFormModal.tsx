@@ -12,8 +12,9 @@ import QuickBrandModal from '../../components/quick-create/QuickBrandModal';
 import QuickCategoryModal from '../../components/quick-create/QuickCategoryModal';
 import Button from '../../components/ui/Button';
 import CurrencyInput from '../../components/ui/CurrencyInput';
-import { Input, Select } from '../../components/ui/FormControls';
+import { Input } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import SearchableSelect from '../../components/ui/SearchableSelect';
 
 const variantSchema = z.object({
   size: z.string().trim().min(1, 'Talla requerida'),
@@ -258,19 +259,19 @@ export const ProductFormModal = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <div className="flex items-end gap-2">
-                <Select
+                <SearchableSelect
                   label="Categoría *"
+                  placeholder="Selecciona una categoría..."
+                  searchPlaceholder="Buscar categoría..."
+                  options={categories.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                    sublabel: c.defaultSizes.join(', '),
+                  }))}
                   value={selectedCategoryId}
-                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  onChange={handleCategoryChange}
                   error={errors.categoryId?.message}
-                >
-                  <option value="">Selecciona una categoría...</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
+                />
                 <Button
                   type="button"
                   variant="outline"
@@ -285,18 +286,24 @@ export const ProductFormModal = ({
 
             <div>
               <div className="flex items-end gap-2">
-                <Select
-                  label="Marca / Proveedor *"
-                  {...register('brandId')}
-                  error={errors.brandId?.message}
-                >
-                  <option value="">Selecciona una marca...</option>
-                  {brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </Select>
+                <Controller
+                  control={control}
+                  name="brandId"
+                  render={({ field }) => (
+                    <SearchableSelect
+                      label="Marca / Proveedor *"
+                      placeholder="Selecciona una marca..."
+                      searchPlaceholder="Buscar marca..."
+                      options={brands.map((b) => ({
+                        value: b.id,
+                        label: b.name,
+                      }))}
+                      value={field.value}
+                      onChange={field.onChange}
+                      error={errors.brandId?.message}
+                    />
+                  )}
+                />
                 <Button
                   type="button"
                   variant="outline"

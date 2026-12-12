@@ -445,7 +445,7 @@ export const ExpensesPage = () => {
           <PaymentMethodSelector
             paymentMethod={payMethod}
             nequiAccount={nequiAcc}
-            onChangeMethod={setPayMethod}
+            onChangeMethod={(m) => setPayMethod(m as DirectPaymentMethod)}
             onChangeNequiAccount={setNequiAcc}
             nequiError={nequiErr}
           />
@@ -560,7 +560,7 @@ export const ExpensesPage = () => {
           <PaymentMethodSelector
             paymentMethod={recMethod}
             nequiAccount={recNequi}
-            onChangeMethod={setRecMethod}
+            onChangeMethod={(m) => setRecMethod(m as DirectPaymentMethod)}
             onChangeNequiAccount={setRecNequi}
             nequiError={recNequiErr}
           />

@@ -3,8 +3,8 @@ import { toast } from 'sonner';
 import { apiRequest, buildQueryString } from '../services/apiClient';
 import type {
   DateRangePeriod,
-  DirectPaymentMethod,
   PaymentMethod,
+  PaymentSplitInput,
   Sale,
 } from '../types';
 
@@ -17,8 +17,9 @@ export interface SalesFilters {
 }
 
 export interface CreateSalePayload {
-  paymentMethod: DirectPaymentMethod;
+  paymentMethod: PaymentMethod;
   nequiAccount?: string;
+  payments?: PaymentSplitInput[];
   saleDate?: string;
   notes?: string;
   items: Array<{
