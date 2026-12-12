@@ -141,7 +141,22 @@ export const SalesPage = () => {
     });
   };
 
-  const cartTotal = cart.reduce(
+  const effectiveCart: CartLine[] = useMemo(() => {
+    if (cart.length > 0) return cart;
+    if (selectedProduct && selectedVariant && itemQty >= 1) {
+      return [
+        {
+          product: selectedProduct,
+          variant: selectedVariant,
+          quantity: Math.min(selectedVariant.stock, itemQty),
+          unitSalePrice: itemPrice,
+        },
+      ];
+    }
+    return [];
+  }, [cart, selectedProduct, selectedVariant, itemQty, itemPrice]);
+
+  const cartTotal = effectiveCart.reduce(
     (sum, l) => sum + l.unitSalePrice * l.quantity,
     0,
   );
@@ -158,7 +173,7 @@ export const SalesPage = () => {
   };
 
   const handleSubmitSale = async () => {
-    if (cart.length === 0) return;
+    if (effectiveCart.length === 0) return;
     if (paymentMethod === 'NEQUI' && !nequiAccount.trim()) {
       setNequiError('Indica a cuál Nequi ingresó el pago.');
       return;
@@ -169,7 +184,7 @@ export const SalesPage = () => {
       paymentMethod,
       nequiAccount: paymentMethod === 'NEQUI' ? nequiAccount.trim() : undefined,
       notes: notes.trim() || undefined,
-      items: cart.map((c) => ({
+      items: effectiveCart.map((c) => ({
         productVariantId: c.variant.id,
         quantity: c.quantity,
         unitSalePrice: c.unitSalePrice,
@@ -526,7 +541,7 @@ export const SalesPage = () => {
               </Button>
               <Button
                 onClick={handleSubmitSale}
-                disabled={cart.length === 0 || createSale.isPending}
+                disabled={effectiveCart.length === 0 || createSale.isPending}
               >
                 {createSale.isPending ? 'Registrando...' : 'Confirmar Venta'}
               </Button>

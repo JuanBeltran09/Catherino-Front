@@ -102,7 +102,22 @@ export const LayawaysPage = () => {
   );
   const selectedVar = availableVariants.find((v) => v.id === selectedVarId);
 
-  const cartTotal = cart.reduce(
+  const effectiveCart: LayawayCartItem[] = useMemo(() => {
+    if (cart.length > 0) return cart;
+    if (selectedProd && selectedVar && itemQty >= 1) {
+      return [
+        {
+          product: selectedProd,
+          variant: selectedVar,
+          quantity: Math.min(selectedVar.stock, itemQty),
+          agreedUnitPrice: itemPrice,
+        },
+      ];
+    }
+    return [];
+  }, [cart, selectedProd, selectedVar, itemQty, itemPrice]);
+
+  const cartTotal = effectiveCart.reduce(
     (sum, item) => sum + item.agreedUnitPrice * item.quantity,
     0,
   );
@@ -135,7 +150,8 @@ export const LayawaysPage = () => {
   };
 
   const handleCreateLayaway = async () => {
-    if (!customerName.trim() || cart.length === 0) return;
+    if (!customerName.trim() || effectiveCart.length === 0) return;
+    if (initialPayment > cartTotal) return;
     if (initialPayment > 0 && initMethod === 'NEQUI' && !initNequi.trim()) {
       setInitNequiErr('Especifica la cuenta Nequi del abono inicial.');
       return;
@@ -154,7 +170,7 @@ export const LayawaysPage = () => {
       expiresAt: expiresAt
         ? new Date(`${expiresAt}T18:00:00`).toISOString()
         : undefined,
-      items: cart.map((c) => ({
+      items: effectiveCart.map((c) => ({
         productVariantId: c.variant.id,
         quantity: c.quantity,
         agreedUnitPrice: c.agreedUnitPrice,
@@ -164,6 +180,8 @@ export const LayawaysPage = () => {
     setCustomerName('');
     setCustomerPhone('');
     setExpiresAt('');
+    setSelectedProdId('');
+    setSelectedVarId('');
     setCart([]);
     setInitialPayment(0);
     setInitNequi('');
@@ -646,7 +664,7 @@ export const LayawaysPage = () => {
               onClick={handleCreateLayaway}
               disabled={
                 !customerName.trim() ||
-                cart.length === 0 ||
+                effectiveCart.length === 0 ||
                 initialPayment > cartTotal ||
                 createLayaway.isPending
               }

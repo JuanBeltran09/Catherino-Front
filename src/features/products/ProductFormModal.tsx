@@ -69,10 +69,8 @@ export const ProductFormModal = ({
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
 
-  const { draft, hasDraft, saveDraft, clearDraft } = useFormDraft<FormValues>(
-    'product-create',
-    isOpen && !isEditing,
-  );
+  const { hasDraft, loadDraft, saveDraft, clearDraft } =
+    useFormDraft<FormValues>('product-create', isOpen && !isEditing);
 
   const [quickBrandOpen, setQuickBrandOpen] = useState(false);
   const [quickCategoryOpen, setQuickCategoryOpen] = useState(false);
@@ -119,13 +117,11 @@ export const ProductFormModal = ({
               }))
             : [{ size: 'Única', stock: 0 }],
       });
-    } else if (draft) {
-      reset(draft);
     } else {
-      reset(EMPTY_DEFAULTS);
+      const saved = loadDraft();
+      reset(saved ?? EMPTY_DEFAULTS);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, product]);
+  }, [isOpen, product, loadDraft, reset]);
 
   // Guardar borrador automático en sessionStorage únicamente en creación
   useEffect(() => {
@@ -183,9 +179,9 @@ export const ProductFormModal = ({
     setCustomSize('');
   };
 
-  const handleExplicitCancel = () => {
-    if (!isEditing) clearDraft();
-    onClose();
+  const handleResetDraft = () => {
+    clearDraft();
+    reset(EMPTY_DEFAULTS);
   };
 
   const onSubmit = async (values: FormValues) => {
@@ -201,13 +197,17 @@ export const ProductFormModal = ({
       })),
     };
 
-    if (product) {
-      await updateProduct.mutateAsync({ id: product.id, ...payload });
-    } else {
-      await createProduct.mutateAsync(payload);
-      clearDraft();
+    try {
+      if (product) {
+        await updateProduct.mutateAsync({ id: product.id, ...payload });
+      } else {
+        await createProduct.mutateAsync(payload);
+        clearDraft();
+      }
+      onClose();
+    } catch {
+      // El toast de error ya se muestra en onError; mantenemos el borrador intacto
     }
-    onClose();
   };
 
   return (
@@ -459,16 +459,31 @@ export const ProductFormModal = ({
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={handleExplicitCancel}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={createProduct.isPending || updateProduct.isPending}
-            >
-              {isEditing ? 'Guardar cambios' : 'Crear Producto'}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            {!isEditing ? (
+              <button
+                type="button"
+                onClick={handleResetDraft}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-[#e74c3c] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {hasDraft ? 'Borrar borrador actual' : 'Volver a rellenar'}
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex gap-3">
+              <Button variant="outline" onClick={onClose}>
+                Cerrar
+              </Button>
+              <Button
+                type="submit"
+                disabled={createProduct.isPending || updateProduct.isPending}
+              >
+                {isEditing ? 'Guardar cambios' : 'Crear Producto'}
+              </Button>
+            </div>
           </div>
         </form>
       </Modal>

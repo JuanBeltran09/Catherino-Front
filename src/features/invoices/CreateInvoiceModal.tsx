@@ -194,10 +194,8 @@ export const CreateInvoiceModal = ({
   const createInvoice = useCreateInvoice();
   const updateInvoice = useUpdateInvoice();
 
-  const { draft, hasDraft, saveDraft, clearDraft } = useFormDraft<FormValues>(
-    'invoice-create',
-    isOpen && !isEditing,
-  );
+  const { hasDraft, loadDraft, saveDraft, clearDraft } =
+    useFormDraft<FormValues>('invoice-create', isOpen && !isEditing);
 
   const [quickBrandOpen, setQuickBrandOpen] = useState(false);
   const [quickCategoryForRow, setQuickCategoryForRow] = useState<number | null>(
@@ -226,13 +224,11 @@ export const CreateInvoiceModal = ({
     if (!isOpen) return;
     if (invoice) {
       reset(invoiceToFormValues(invoice));
-    } else if (draft) {
-      reset(draft);
     } else {
-      reset(makeDefaultValues());
+      const saved = loadDraft();
+      reset(saved ?? makeDefaultValues());
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, invoice]);
+  }, [isOpen, invoice, loadDraft, reset]);
 
   useEffect(() => {
     if (!isOpen || isEditing) return;
@@ -256,9 +252,9 @@ export const CreateInvoiceModal = ({
     return sum + (Number(item.unitCost) || 0) * qty;
   }, 0);
 
-  const handleExplicitCancel = () => {
-    if (!isEditing) clearDraft();
-    onClose();
+  const handleResetDraft = () => {
+    clearDraft();
+    reset(makeDefaultValues());
   };
 
   const onSubmit = async (values: FormValues) => {
@@ -309,13 +305,17 @@ export const CreateInvoiceModal = ({
       }),
     };
 
-    if (invoice) {
-      await updateInvoice.mutateAsync({ id: invoice.id, ...payload });
-    } else {
-      await createInvoice.mutateAsync(payload);
-      clearDraft();
+    try {
+      if (invoice) {
+        await updateInvoice.mutateAsync({ id: invoice.id, ...payload });
+      } else {
+        await createInvoice.mutateAsync(payload);
+        clearDraft();
+      }
+      onClose();
+    } catch {
+      // El toast de error ya se muestra en onError; mantenemos el modal y el borrador intactos
     }
-    onClose();
   };
 
   const isSaving = createInvoice.isPending || updateInvoice.isPending;
@@ -841,17 +841,32 @@ export const CreateInvoiceModal = ({
             </div>
           </div>
 
-          <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={handleExplicitCancel}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={isSaving}>
-              {isSaving
-                ? 'Guardando...'
-                : isEditing
-                  ? 'Guardar Cambios de Factura'
-                  : 'Guardar Factura y Sumar Stock'}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {!isEditing ? (
+              <button
+                type="button"
+                onClick={handleResetDraft}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-muted)] hover:text-[#e74c3c] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {hasDraft ? 'Borrar borrador actual' : 'Volver a rellenar'}
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex gap-3">
+              <Button variant="outline" onClick={onClose}>
+                Cerrar
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving
+                  ? 'Guardando...'
+                  : isEditing
+                    ? 'Guardar Cambios de Factura'
+                    : 'Guardar Factura y Sumar Stock'}
+              </Button>
+            </div>
           </div>
         </form>
       </Modal>
