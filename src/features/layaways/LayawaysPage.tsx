@@ -617,10 +617,14 @@ export const LayawaysPage = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
             <CurrencyInput
-              max={cartTotal}
               label={`Abono Inicial (Total: ${formatCOP(cartTotal)})`}
               value={initialPayment}
               onChange={setInitialPayment}
+              error={
+                cartTotal > 0 && initialPayment > cartTotal
+                  ? `El abono no puede superar el total (${formatCOP(cartTotal)}).`
+                  : undefined
+              }
             />
             {initialPayment > 0 && (
               <PaymentMethodSelector
@@ -643,6 +647,7 @@ export const LayawaysPage = () => {
               disabled={
                 !customerName.trim() ||
                 cart.length === 0 ||
+                initialPayment > cartTotal ||
                 createLayaway.isPending
               }
             >
@@ -666,10 +671,14 @@ export const LayawaysPage = () => {
       >
         <div className="space-y-4">
           <CurrencyInput
-            max={paymentTarget?.pendingBalance}
             label="Monto del Abono"
             value={payAmount}
             onChange={setPayAmount}
+            error={
+              paymentTarget && payAmount > paymentTarget.pendingBalance
+                ? `El abono supera el saldo pendiente (${formatCOP(paymentTarget.pendingBalance)}).`
+                : undefined
+            }
           />
           <PaymentMethodSelector
             paymentMethod={payMethod}
@@ -682,7 +691,16 @@ export const LayawaysPage = () => {
             <Button variant="outline" onClick={() => setPaymentTarget(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleAddPayment} disabled={addPayment.isPending}>
+            <Button
+              onClick={handleAddPayment}
+              disabled={
+                payAmount <= 0 ||
+                Boolean(
+                  paymentTarget && payAmount > paymentTarget.pendingBalance,
+                ) ||
+                addPayment.isPending
+              }
+            >
               Guardar Abono
             </Button>
           </div>

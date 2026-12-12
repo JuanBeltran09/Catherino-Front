@@ -10,7 +10,6 @@ interface CurrencyInputProps {
   onChange: (value: number) => void;
   placeholder?: string;
   disabled?: boolean;
-  max?: number;
   className?: string;
   inputClassName?: string;
 }
@@ -24,7 +23,6 @@ export const CurrencyInput = ({
   onChange,
   placeholder = '0',
   disabled = false,
-  max,
   className = '',
   inputClassName = '',
 }: CurrencyInputProps) => {
@@ -35,10 +33,7 @@ export const CurrencyInput = ({
       : '';
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
-    let parsed = parseCOPInput(e.target.value);
-    if (max !== undefined && parsed > max) {
-      parsed = max;
-    }
+    const parsed = parseCOPInput(e.target.value);
     onChange(parsed);
   };
 
