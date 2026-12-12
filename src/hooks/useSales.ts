@@ -71,6 +71,26 @@ export const useCreateSale = () => {
   });
 };
 
+export const useUpdateSale = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }: CreateSalePayload & { id: string }) =>
+      apiRequest<Sale>(`/sales/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['nequi-accounts'] });
+      qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      toast.success('Venta actualizada correctamente.');
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+};
+
 export const useCancelSale = () => {
   const qc = useQueryClient();
   return useMutation({

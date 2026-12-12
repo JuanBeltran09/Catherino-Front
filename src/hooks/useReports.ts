@@ -1,6 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { apiRequest, buildQueryString } from '../services/apiClient';
-import type { DashboardData, DateRangePeriod, FinanceSummaryReport } from '../types';
+import type {
+  CashTransfer,
+  DashboardData,
+  DateRangePeriod,
+  FinanceSummaryReport,
+} from '../types';
 
 export const useDashboard = () =>
   useQuery({
@@ -26,3 +32,40 @@ export const useFinanceSummary = (filters: {
         })}`,
       ),
   });
+
+export const useCreateCashTransfer = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      amount: number;
+      fromNequiAccount: string;
+      date?: string;
+      notes?: string;
+    }) =>
+      apiRequest<CashTransfer>('/finance/transfers', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['nequi-accounts'] });
+      toast.success('Retiro de Nequi a Efectivo registrado.');
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+};
+
+export const useDeleteCashTransfer = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`/finance/transfers/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      toast.success('Retiro eliminado.');
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+};

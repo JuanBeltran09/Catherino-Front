@@ -1,11 +1,29 @@
-import { Suspense, lazy, useState } from 'react';
-import { Smartphone, TrendingUp, Wallet } from 'lucide-react';
-import { useFinanceSummary } from '../../hooks/useReports';
+import { Suspense, lazy, useId, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Smartphone,
+  Trash2,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
+import {
+  useCreateCashTransfer,
+  useDeleteCashTransfer,
+  useFinanceSummary,
+} from '../../hooks/useReports';
+import { useNequiAccounts } from '../../hooks/useSales';
 import type { DateRangePeriod, DirectPaymentMethod } from '../../types';
-import { formatCOP, toLocalDateInputValue } from '../../utils/formatters';
+import {
+  formatCOP,
+  formatDate,
+  toLocalDateInputValue,
+} from '../../utils/formatters';
+import Button from '../../components/ui/Button';
 import { Badge, Card } from '../../components/ui/Card';
+import CurrencyInput from '../../components/ui/CurrencyInput';
 import { SkeletonGrid } from '../../components/ui/Feedback';
 import { Input } from '../../components/ui/FormControls';
+import Modal from '../../components/ui/Modal';
 
 const ReportsCharts = lazy(() => import('./ReportsCharts'));
 
@@ -17,6 +35,44 @@ export const ReportsPage = () => {
   const [startDate, setStartDate] = useState(toLocalDateInputValue());
   const [endDate, setEndDate] = useState(toLocalDateInputValue());
   const [cashFilter, setCashFilter] = useState<CashFlowFilter>('ALL');
+
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [fromNequi, setFromNequi] = useState('');
+  const [transferAmount, setTransferAmount] = useState(0);
+  const [transferDate, setTransferDate] = useState(toLocalDateInputValue());
+  const [transferNotes, setTransferNotes] = useState('');
+  const [transferErr, setTransferErr] = useState('');
+  const nequiListId = useId();
+
+  const { data: savedNequis = [] } = useNequiAccounts();
+  const createTransfer = useCreateCashTransfer();
+  const deleteTransfer = useDeleteCashTransfer();
+
+  const handleCreateTransfer = async () => {
+    if (!fromNequi.trim()) {
+      setTransferErr('Indica de cuál cuenta Nequi retiraste el dinero.');
+      return;
+    }
+    if (transferAmount <= 0) {
+      setTransferErr('El monto a retirar debe ser mayor a cero.');
+      return;
+    }
+    setTransferErr('');
+    try {
+      await createTransfer.mutateAsync({
+        amount: transferAmount,
+        fromNequiAccount: fromNequi.trim(),
+        date: new Date(`${transferDate}T12:00:00`).toISOString(),
+        notes: transferNotes.trim() || undefined,
+      });
+      setFromNequi('');
+      setTransferAmount(0);
+      setTransferNotes('');
+      setTransferOpen(false);
+    } catch {
+      // Toast ya mostrado
+    }
+  };
 
   const { data: summary, isLoading } = useFinanceSummary({
     period,
@@ -50,6 +106,17 @@ export const ReportsPage = () => {
             Utilidad real con costo histórico congelado, flujo de caja y desglose por cuenta Nequi.
           </p>
         </div>
+        <Button
+          variant="charcoal"
+          onClick={() => {
+            setTransferDate(toLocalDateInputValue());
+            setTransferErr('');
+            setTransferOpen(true);
+          }}
+        >
+          <ArrowLeftRight className="w-4 h-4" />
+          Retiro Nequi → Efectivo
+        </Button>
       </div>
 
       {/* Selector Temporal */}
@@ -314,6 +381,44 @@ export const ReportsPage = () => {
                   )}
                 </div>
               )}
+
+              {summary.cashFlow.transfers &&
+                summary.cashFlow.transfers.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-[var(--color-border)]">
+                    <p className="text-xs font-semibold flex items-center gap-1.5">
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-600" />
+                      Retiros Nequi → Efectivo ({formatCOP(summary.cashFlow.totalTransferredToCash ?? 0)}):
+                    </p>
+                    {summary.cashFlow.transfers.map((tr) => (
+                      <div
+                        key={tr.id}
+                        className="flex items-center justify-between text-xs p-2 rounded-lg bg-[var(--color-surface-muted)]"
+                      >
+                        <div>
+                          <span className="font-semibold">
+                            {tr.fromNequiAccount || 'Nequi'} → Efectivo
+                          </span>
+                          <span className="text-[11px] text-[var(--color-text-muted)] ml-2">
+                            {formatDate(tr.date)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-emerald-600">
+                            {formatCOP(tr.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => deleteTransfer.mutate(tr.id)}
+                            className="text-slate-400 hover:text-red-500 p-1 cursor-pointer"
+                            title="Deshacer retiro"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
             </Card>
           </div>
 
@@ -368,6 +473,83 @@ export const ReportsPage = () => {
           )}
         </>
       )}
+      {/* Modal Retiro Nequi -> Efectivo */}
+      <Modal
+        isOpen={transferOpen}
+        onClose={() => setTransferOpen(false)}
+        title="Retiro Nequi → Efectivo"
+        subtitle="Mueve saldo de una cuenta Nequi hacia Efectivo sin alterar tus ventas ni ganancias."
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Input
+              label="Cuenta Nequi de origen *"
+              placeholder='Ej: "Nequi Sebas", "Nequi Flor"'
+              value={fromNequi}
+              onChange={(e) => setFromNequi(e.target.value)}
+              list={nequiListId}
+            />
+            <datalist id={nequiListId}>
+              {savedNequis.map((acc) => (
+                <option key={acc} value={acc} />
+              ))}
+            </datalist>
+            {savedNequis.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {savedNequis.map((acc) => (
+                  <button
+                    key={acc}
+                    type="button"
+                    onClick={() => setFromNequi(acc)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer ${
+                      fromNequi === acc
+                        ? 'bg-[#e74c3c] text-white'
+                        : 'bg-[var(--color-surface-muted)] border border-[var(--color-border)] hover:border-[#e74c3c]'
+                    }`}
+                  >
+                    {acc}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <CurrencyInput
+            label="Monto retirado a Efectivo *"
+            value={transferAmount}
+            onChange={setTransferAmount}
+          />
+
+          <Input
+            type="date"
+            label="Fecha del retiro"
+            value={transferDate}
+            onChange={(e) => setTransferDate(e.target.value)}
+          />
+
+          <Input
+            label="Notas (opcional)"
+            placeholder="Ej: Retiro corresponsal bancario"
+            value={transferNotes}
+            onChange={(e) => setTransferNotes(e.target.value)}
+          />
+
+          {transferErr && <p className="text-xs text-red-500">{transferErr}</p>}
+
+          <div className="flex justify-end gap-3 pt-2">
+            <Button variant="outline" onClick={() => setTransferOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleCreateTransfer}
+              disabled={createTransfer.isPending}
+            >
+              {createTransfer.isPending ? 'Guardando...' : 'Registrar Retiro'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

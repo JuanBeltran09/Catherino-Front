@@ -2,18 +2,26 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
+  Pencil,
   Plus,
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
 import { useProducts } from '../../hooks/useProducts';
-import { useCancelSale, useCreateSale, useSales } from '../../hooks/useSales';
+import {
+  useCancelSale,
+  useCreateSale,
+  useSales,
+  useUpdateSale,
+} from '../../hooks/useSales';
 import type {
   DateRangePeriod,
+  DirectPaymentMethod,
   PaymentMethod,
   PaymentSplitInput,
   Product,
   ProductVariant,
+  Sale,
 } from '../../types';
 import {
   formatCOP,
@@ -52,10 +60,12 @@ export const SalesPage = () => {
   });
   const { data: products = [] } = useProducts();
   const createSale = useCreateSale();
+  const updateSale = useUpdateSale();
   const cancelSale = useCancelSale();
 
-  // Modal Nueva Venta
+  // Modal Nueva / Editar Venta
   const [saleModalOpen, setSaleModalOpen] = useState(false);
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [itemQty, setItemQty] = useState(1);
@@ -155,6 +165,7 @@ export const SalesPage = () => {
   );
 
   const resetSaleForm = () => {
+    setEditingSale(null);
     setCart([]);
     setSelectedProductId('');
     setSelectedVariantId('');
@@ -163,6 +174,36 @@ export const SalesPage = () => {
     setMixedPayments([]);
     setNotes('');
     setNequiError('');
+  };
+
+  const openEditSale = (sale: Sale) => {
+    setEditingSale(sale);
+    setSelectedProductId('');
+    setSelectedVariantId('');
+    setCart(
+      sale.items.map((item) => ({
+        product: item.productVariant.product,
+        variant: item.productVariant,
+        quantity: item.quantity,
+        unitSalePrice: item.unitSalePrice,
+      })),
+    );
+    setPaymentMethod(sale.paymentMethod);
+    setNequiAccount(sale.nequiAccount ?? '');
+    setMixedPayments(
+      sale.paymentMethod === 'MIXTO' && sale.payments && sale.payments.length > 0
+        ? sale.payments.map((sp) => ({
+            amount: sp.amount,
+            paymentMethod: (sp.paymentMethod === 'MIXTO'
+              ? 'EFECTIVO'
+              : sp.paymentMethod) as DirectPaymentMethod,
+            nequiAccount: sp.nequiAccount ?? '',
+          }))
+        : [],
+    );
+    setNotes(sale.notes ?? '');
+    setNequiError('');
+    setSaleModalOpen(true);
   };
 
   const handleSubmitSale = async () => {
@@ -197,29 +238,35 @@ export const SalesPage = () => {
 
     setNequiError('');
 
+    const payload = {
+      paymentMethod,
+      nequiAccount:
+        paymentMethod === 'NEQUI' ? nequiAccount.trim() : undefined,
+      payments:
+        paymentMethod === 'MIXTO'
+          ? mixedPayments.map((p) => ({
+              amount: Number(p.amount),
+              paymentMethod: p.paymentMethod,
+              nequiAccount:
+                p.paymentMethod === 'NEQUI'
+                  ? p.nequiAccount?.trim()
+                  : undefined,
+            }))
+          : undefined,
+      notes: notes.trim() || undefined,
+      items: effectiveCart.map((c) => ({
+        productVariantId: c.variant.id,
+        quantity: c.quantity,
+        unitSalePrice: c.unitSalePrice,
+      })),
+    };
+
     try {
-      await createSale.mutateAsync({
-        paymentMethod,
-        nequiAccount:
-          paymentMethod === 'NEQUI' ? nequiAccount.trim() : undefined,
-        payments:
-          paymentMethod === 'MIXTO'
-            ? mixedPayments.map((p) => ({
-                amount: Number(p.amount),
-                paymentMethod: p.paymentMethod,
-                nequiAccount:
-                  p.paymentMethod === 'NEQUI'
-                    ? p.nequiAccount?.trim()
-                    : undefined,
-              }))
-            : undefined,
-        notes: notes.trim() || undefined,
-        items: effectiveCart.map((c) => ({
-          productVariantId: c.variant.id,
-          quantity: c.quantity,
-          unitSalePrice: c.unitSalePrice,
-        })),
-      });
+      if (editingSale) {
+        await updateSale.mutateAsync({ id: editingSale.id, ...payload });
+      } else {
+        await createSale.mutateAsync(payload);
+      }
 
       resetSaleForm();
       setSaleModalOpen(false);
@@ -413,14 +460,24 @@ export const SalesPage = () => {
                 </div>
 
                 {!sale.layawayId && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setSaleToCancel(sale.id)}
-                    title="Anular venta"
-                  >
-                    <Ban className="w-4 h-4 text-red-500" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => openEditSale(sale)}
+                      title="Editar venta"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setSaleToCancel(sale.id)}
+                      title="Anular venta"
+                    >
+                      <Ban className="w-4 h-4 text-red-500" />
+                    </Button>
+                  </div>
                 )}
               </div>
             </Card>
@@ -428,12 +485,16 @@ export const SalesPage = () => {
         </div>
       )}
 
-      {/* Modal Registrar Venta */}
+      {/* Modal Registrar / Editar Venta */}
       <Modal
         isOpen={saleModalOpen}
         onClose={() => setSaleModalOpen(false)}
-        title="Registrar Nueva Venta"
-        subtitle="Puedes ajustar libremente el precio de venta por prenda."
+        title={editingSale ? 'Editar Venta' : 'Registrar Nueva Venta'}
+        subtitle={
+          editingSale
+            ? 'Modifica prendas, cantidades, precio o método de pago; el inventario se ajustará automáticamente.'
+            : 'Puedes ajustar libremente el precio de venta por prenda.'
+        }
         size="lg"
       >
         <div className="space-y-5">
@@ -503,30 +564,26 @@ export const SalesPage = () => {
               )}
           </div>
 
-          {/* Carrito de la venta */}
+          {/* Carrito de la venta (con edición rápida de cantidad y precio) */}
           {cart.length > 0 && (
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase text-[var(--color-text-muted)]">
                 Prendas en esta venta
               </h4>
-              {cart.map((line) => (
+              {cart.map((line, idx) => (
                 <div
                   key={line.variant.id}
-                  className="flex items-center justify-between p-3 rounded-xl border border-[var(--color-border)] text-sm"
+                  className="p-3 rounded-xl border border-[var(--color-border)] space-y-2 text-sm"
                 >
-                  <div>
-                    <p className="font-semibold">
-                      {line.product.name} — Talla {line.variant.size}
-                    </p>
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      {line.quantity} und. x {formatCOP(line.unitSalePrice)} (Costo:{' '}
-                      {formatCOP(line.variant.purchasePrice)})
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold">
-                      {formatCOP(line.unitSalePrice * line.quantity)}
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">
+                        {line.product.name} — Talla {line.variant.size}
+                      </p>
+                      <p className="text-xs text-[var(--color-text-muted)]">
+                        Costo: {formatCOP(line.variant.purchasePrice)}
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -535,9 +592,45 @@ export const SalesPage = () => {
                         )
                       }
                       className="text-red-500 p-1 cursor-pointer"
+                      title="Quitar prenda"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                    <Input
+                      type="number"
+                      min={1}
+                      label="Cantidad"
+                      value={line.quantity}
+                      onChange={(e) => {
+                        const qty = Math.max(1, Number(e.target.value) || 1);
+                        setCart((prev) => {
+                          const next = [...prev];
+                          next[idx] = { ...next[idx], quantity: qty };
+                          return next;
+                        });
+                      }}
+                    />
+                    <CurrencyInput
+                      label="Precio Unitario"
+                      value={line.unitSalePrice}
+                      onChange={(val) => {
+                        setCart((prev) => {
+                          const next = [...prev];
+                          next[idx] = { ...next[idx], unitSalePrice: val };
+                          return next;
+                        });
+                      }}
+                    />
+                    <div className="text-right pb-2">
+                      <span className="text-[11px] text-[var(--color-text-muted)] block">
+                        Subtotal
+                      </span>
+                      <span className="font-bold">
+                        {formatCOP(line.unitSalePrice * line.quantity)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -584,9 +677,17 @@ export const SalesPage = () => {
               </Button>
               <Button
                 onClick={handleSubmitSale}
-                disabled={effectiveCart.length === 0 || createSale.isPending}
+                disabled={
+                  effectiveCart.length === 0 ||
+                  createSale.isPending ||
+                  updateSale.isPending
+                }
               >
-                {createSale.isPending ? 'Registrando...' : 'Confirmar Venta'}
+                {createSale.isPending || updateSale.isPending
+                  ? 'Guardando...'
+                  : editingSale
+                    ? 'Guardar Cambios'
+                    : 'Confirmar Venta'}
               </Button>
             </div>
           </div>

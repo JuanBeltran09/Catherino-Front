@@ -210,6 +210,17 @@ export interface RecurringExpenseStatus {
   unpaidPreviousPeriods: string[];
 }
 
+export interface CashTransfer {
+  id: string;
+  amount: number;
+  fromMethod: PaymentMethod;
+  fromNequiAccount: string | null;
+  toMethod: PaymentMethod;
+  toNequiAccount: string | null;
+  date: string;
+  notes: string | null;
+}
+
 export interface FinanceSummaryReport {
   range: { start: string; end: string };
   accrued: {
@@ -239,6 +250,8 @@ export interface FinanceSummaryReport {
       account: string;
       total: number;
     }>;
+    totalTransferredToCash?: number;
+    transfers?: CashTransfer[];
   };
   layawaysFlow: {
     paymentsIn: number;
