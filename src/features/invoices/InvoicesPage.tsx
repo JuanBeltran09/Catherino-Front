@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Eye, FileSpreadsheet, Plus } from 'lucide-react';
+import { CheckCircle2, Eye, FileSpreadsheet, Pencil, Plus } from 'lucide-react';
 import { useBrands } from '../../hooks/useBrands';
 import { useInvoices, useUpdateInvoiceStatus } from '../../hooks/useInvoices';
 import type { InvoiceStatus, PurchaseInvoice } from '../../types';
@@ -15,6 +15,9 @@ export const InvoicesPage = () => {
   const [brandId, setBrandId] = useState('');
   const [statusFilter, setStatusFilter] = useState<InvoiceStatus | ''>('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<PurchaseInvoice | null>(
+    null,
+  );
   const [detailInvoice, setDetailInvoice] = useState<PurchaseInvoice | null>(
     null,
   );
@@ -37,7 +40,12 @@ export const InvoicesPage = () => {
             Registra compras con múltiples prendas/tallas, fechas límite y control de lotes.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
+        <Button
+          onClick={() => {
+            setEditingInvoice(null);
+            setCreateOpen(true);
+          }}
+        >
           <Plus className="w-4 h-4" />
           Registrar Factura
         </Button>
@@ -150,6 +158,18 @@ export const InvoicesPage = () => {
                   <Button
                     size="sm"
                     variant="outline"
+                    onClick={() => {
+                      setEditingInvoice(inv);
+                      setCreateOpen(true);
+                    }}
+                  >
+                    <Pencil className="w-4 h-4" />
+                    Editar
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant="outline"
                     onClick={() => setDetailInvoice(inv)}
                   >
                     <Eye className="w-4 h-4" />
@@ -164,7 +184,11 @@ export const InvoicesPage = () => {
 
       <CreateInvoiceModal
         isOpen={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingInvoice(null);
+        }}
+        invoice={editingInvoice}
       />
 
       <Modal

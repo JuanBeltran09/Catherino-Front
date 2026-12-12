@@ -62,6 +62,27 @@ export const useCreateInvoice = () => {
   });
 };
 
+export const useUpdateInvoice = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...payload
+    }: CreateInvoicePayload & { id: string }) =>
+      apiRequest<PurchaseInvoice>(`/invoices/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (inv) => {
+      qc.invalidateQueries({ queryKey: ['invoices'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      toast.success(`Factura ${inv.invoiceNumber} actualizada correctamente.`);
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+};
+
 export const useUpdateInvoiceStatus = () => {
   const qc = useQueryClient();
   return useMutation({

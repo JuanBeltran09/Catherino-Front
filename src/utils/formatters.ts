@@ -1,11 +1,32 @@
 export function formatCOP(value: number | string | null | undefined): string {
   const num = Number(value ?? 0);
   if (Number.isNaN(num)) return '$0';
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    maximumFractionDigits: 0,
-  }).format(num);
+  const sign = num < 0 ? '-' : '';
+  const absInt = Math.round(Math.abs(num));
+  return `${sign}$${formatCOPDigits(String(absInt))}`;
+}
+
+export function formatCOPDigits(digits: string): string {
+  const clean = digits.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (!clean) return '0';
+  let result = '';
+  let count = 0;
+  for (let i = clean.length - 1; i >= 0; i--) {
+    if (count > 0 && count % 3 === 0) {
+      const groupIndex = count / 3;
+      // Comilla del millón cada 6 dígitos (millón, billón), punto para los miles
+      result = (groupIndex % 2 === 0 ? "'" : '.') + result;
+    }
+    result = clean[i] + result;
+    count++;
+  }
+  return result;
+}
+
+export function parseCOPInput(raw: string): number {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return 0;
+  return Number(digits);
 }
 
 export function formatDate(isoOrDate: string | Date | null | undefined): string {

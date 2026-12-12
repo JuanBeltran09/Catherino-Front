@@ -27,6 +27,7 @@ import type {
 import { formatCOP, formatDate, formatDateTime } from '../../utils/formatters';
 import PaymentMethodSelector from '../../components/PaymentMethodSelector';
 import Button from '../../components/ui/Button';
+import CurrencyInput from '../../components/ui/CurrencyInput';
 import { Badge, Card } from '../../components/ui/Card';
 import { EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
@@ -570,12 +571,10 @@ export const LayawaysPage = () => {
                   value={itemQty}
                   onChange={(e) => setItemQty(Number(e.target.value) || 1)}
                 />
-                <Input
-                  type="number"
-                  min={0}
-                  label="Precio Acordado ($)"
+                <CurrencyInput
+                  label="Precio Acordado"
                   value={itemPrice}
-                  onChange={(e) => setItemPrice(Number(e.target.value) || 0)}
+                  onChange={setItemPrice}
                 />
                 <Button type="button" variant="charcoal" onClick={addItem}>
                   <Plus className="w-4 h-4" />
@@ -617,13 +616,11 @@ export const LayawaysPage = () => {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-            <Input
-              type="number"
-              min={0}
+            <CurrencyInput
               max={cartTotal}
               label={`Abono Inicial (Total: ${formatCOP(cartTotal)})`}
               value={initialPayment}
-              onChange={(e) => setInitialPayment(Number(e.target.value) || 0)}
+              onChange={setInitialPayment}
             />
             {initialPayment > 0 && (
               <PaymentMethodSelector
@@ -668,13 +665,11 @@ export const LayawaysPage = () => {
         size="sm"
       >
         <div className="space-y-4">
-          <Input
-            type="number"
-            min={1}
+          <CurrencyInput
             max={paymentTarget?.pendingBalance}
-            label="Monto del Abono ($)"
+            label="Monto del Abono"
             value={payAmount}
-            onChange={(e) => setPayAmount(Number(e.target.value) || 0)}
+            onChange={setPayAmount}
           />
           <PaymentMethodSelector
             paymentMethod={payMethod}

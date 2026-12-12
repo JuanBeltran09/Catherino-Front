@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { AlertCircle, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useBrands } from '../../hooks/useBrands';
 import { useCategories } from '../../hooks/useCategories';
 import { useFormDraft } from '../../hooks/useFormDraft';
-import { useCreateInvoice } from '../../hooks/useInvoices';
+import { useCreateInvoice, useUpdateInvoice } from '../../hooks/useInvoices';
 import { useProducts } from '../../hooks/useProducts';
-import type { Brand, Category, InvoiceStatus } from '../../types';
+import type { Brand, Category, InvoiceStatus, PurchaseInvoice } from '../../types';
 import { formatCOP, toLocalDateInputValue } from '../../utils/formatters';
 import QuickBrandModal from '../../components/quick-create/QuickBrandModal';
 import QuickCategoryModal from '../../components/quick-create/QuickCategoryModal';
 import Button from '../../components/ui/Button';
+import CurrencyInput from '../../components/ui/CurrencyInput';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
 
@@ -106,21 +107,96 @@ const makeDefaultValues = (): FormValues => ({
   ],
 });
 
+function invoiceToFormValues(invoice: PurchaseInvoice): FormValues {
+  const grouped = new Map<
+    string,
+    {
+      productId: string;
+      unitCost: number;
+      minSalePrice: number;
+      salePrice: number;
+      sizes: Array<{ size: string; quantity: number }>;
+    }
+  >();
+
+  let itemsSum = 0;
+  for (const item of invoice.items) {
+    itemsSum += item.subtotal;
+    const prod = item.productVariant.product;
+    const key = `${prod.id}::${item.unitCost}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      const sz = existing.sizes.find((s) => s.size === item.productVariant.size);
+      if (sz) {
+        sz.quantity += item.quantity;
+      } else {
+        existing.sizes.push({
+          size: item.productVariant.size,
+          quantity: item.quantity,
+        });
+      }
+    } else {
+      grouped.set(key, {
+        productId: prod.id,
+        unitCost: item.unitCost,
+        minSalePrice:
+          item.productVariant.minSalePrice ?? prod.minSalePrice ?? 0,
+        salePrice: item.productVariant.salePrice ?? prod.salePrice ?? 0,
+        sizes: [{ size: item.productVariant.size, quantity: item.quantity }],
+      });
+    }
+  }
+
+  const mappedItems: FormValues['items'] = Array.from(grouped.values()).map(
+    (g) => ({
+      mode: 'existing',
+      productId: g.productId,
+      newName: '',
+      newCode: '',
+      newCategoryId: '',
+      newColor: '',
+      unitCost: g.unitCost,
+      minSalePrice: g.minSalePrice,
+      salePrice: g.salePrice,
+      sizes: g.sizes,
+    }),
+  );
+
+  const differsFromSum = Math.abs(invoice.totalAmount - itemsSum) > 0.5;
+
+  return {
+    invoiceNumber: invoice.invoiceNumber,
+    brandId: invoice.brandId,
+    issueDate: toLocalDateInputValue(new Date(invoice.issueDate)),
+    dueDate: toLocalDateInputValue(new Date(invoice.dueDate)),
+    status: invoice.status,
+    useManualTotal: differsFromSum,
+    manualTotalAmount: invoice.totalAmount,
+    notes: invoice.notes ?? '',
+    items:
+      mappedItems.length > 0 ? mappedItems : makeDefaultValues().items,
+  };
+}
+
 export const CreateInvoiceModal = ({
   isOpen,
   onClose,
+  invoice,
 }: {
   isOpen: boolean;
   onClose: () => void;
+  invoice?: PurchaseInvoice | null;
 }) => {
+  const isEditing = Boolean(invoice);
   const { data: brands = [] } = useBrands();
   const { data: categories = [] } = useCategories();
   const { data: allProducts = [] } = useProducts();
   const createInvoice = useCreateInvoice();
+  const updateInvoice = useUpdateInvoice();
 
   const { draft, hasDraft, saveDraft, clearDraft } = useFormDraft<FormValues>(
     'invoice-create',
-    isOpen,
+    isOpen && !isEditing,
   );
 
   const [quickBrandOpen, setQuickBrandOpen] = useState(false);
@@ -148,19 +224,21 @@ export const CreateInvoiceModal = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (draft) {
+    if (invoice) {
+      reset(invoiceToFormValues(invoice));
+    } else if (draft) {
       reset(draft);
     } else {
       reset(makeDefaultValues());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, invoice]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isEditing) return;
     const sub = watch((values) => saveDraft(values as FormValues));
     return () => sub.unsubscribe();
-  }, [isOpen, watch, saveDraft]);
+  }, [isOpen, isEditing, watch, saveDraft]);
 
   const selectedBrandId = watch('brandId');
   const watchedItems = watch('items');
@@ -179,12 +257,12 @@ export const CreateInvoiceModal = ({
   }, 0);
 
   const handleExplicitCancel = () => {
-    clearDraft();
+    if (!isEditing) clearDraft();
     onClose();
   };
 
   const onSubmit = async (values: FormValues) => {
-    await createInvoice.mutateAsync({
+    const payload = {
       invoiceNumber: values.invoiceNumber,
       brandId: values.brandId,
       issueDate: new Date(`${values.issueDate}T12:00:00`).toISOString(),
@@ -229,21 +307,37 @@ export const CreateInvoiceModal = ({
           })),
         };
       }),
-    });
-    clearDraft();
+    };
+
+    if (invoice) {
+      await updateInvoice.mutateAsync({ id: invoice.id, ...payload });
+    } else {
+      await createInvoice.mutateAsync(payload);
+      clearDraft();
+    }
     onClose();
   };
+
+  const isSaving = createInvoice.isPending || updateInvoice.isPending;
 
   return (
     <>
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        title="Registrar Factura de Proveedor"
-        subtitle="La marca de la factura se asignará automáticamente a los productos nuevos y sumará el stock por talla."
+        title={
+          isEditing
+            ? `Editar Factura ${invoice?.invoiceNumber ?? ''}`
+            : 'Registrar Factura de Proveedor'
+        }
+        subtitle={
+          isEditing
+            ? 'Al guardar se recalcularán automáticamente las diferencias de stock y costos.'
+            : 'La marca de la factura se asignará automáticamente a los productos nuevos y sumará el stock por talla.'
+        }
         size="xl"
       >
-        {hasDraft && (
+        {!isEditing && hasDraft && (
           <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2 text-xs">
             <span className="font-medium text-amber-800 dark:text-amber-200">
               Borrador de factura restaurado.
@@ -327,7 +421,7 @@ export const CreateInvoiceModal = ({
 
           {/* Lista de prendas de la factura */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-display text-sm font-bold">
                 Prendas en la Factura ({fields.length})
               </h4>
@@ -394,7 +488,7 @@ export const CreateInvoiceModal = ({
                       <button
                         type="button"
                         onClick={() => setValue(`items.${index}.mode`, 'new')}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                           row?.mode === 'new'
                             ? 'bg-[#e74c3c] text-white'
                             : 'text-[var(--color-text-muted)]'
@@ -407,7 +501,7 @@ export const CreateInvoiceModal = ({
                         onClick={() =>
                           setValue(`items.${index}.mode`, 'existing')
                         }
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                           row?.mode === 'existing'
                             ? 'bg-[#e74c3c] text-white'
                             : 'text-[var(--color-text-muted)]'
@@ -469,7 +563,7 @@ export const CreateInvoiceModal = ({
                         ))}
                       </Select>
 
-                      {hasCostChangeWithStock && (
+                      {hasCostChangeWithStock && !isEditing && (
                         <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
                           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                           <span>
@@ -536,36 +630,54 @@ export const CreateInvoiceModal = ({
                     </div>
                   )}
 
-                  {/* Precios */}
+                  {/* Precios en formato COP */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <Input
-                      type="number"
-                      label="Precio de Compra Unitario ($) *"
-                      {...register(`items.${index}.unitCost`)}
-                      error={rowErrors?.unitCost?.message}
+                    <Controller
+                      control={control}
+                      name={`items.${index}.unitCost`}
+                      render={({ field: f }) => (
+                        <CurrencyInput
+                          label="Precio de Compra Unitario *"
+                          value={f.value}
+                          onChange={f.onChange}
+                          error={rowErrors?.unitCost?.message}
+                        />
+                      )}
                     />
-                    <Input
-                      type="number"
-                      label="Precio Mínimo Venta ($)"
-                      {...register(`items.${index}.minSalePrice`)}
-                      error={rowErrors?.minSalePrice?.message}
+                    <Controller
+                      control={control}
+                      name={`items.${index}.minSalePrice`}
+                      render={({ field: f }) => (
+                        <CurrencyInput
+                          label="Precio Mínimo Venta"
+                          value={f.value}
+                          onChange={f.onChange}
+                          error={rowErrors?.minSalePrice?.message}
+                        />
+                      )}
                     />
-                    <Input
-                      type="number"
-                      label="Precio Venta ($)"
-                      {...register(`items.${index}.salePrice`)}
-                      error={rowErrors?.salePrice?.message}
+                    <Controller
+                      control={control}
+                      name={`items.${index}.salePrice`}
+                      render={({ field: f }) => (
+                        <CurrencyInput
+                          label="Precio Venta"
+                          value={f.value}
+                          onChange={f.onChange}
+                          error={rowErrors?.salePrice?.message}
+                        />
+                      )}
                     />
                   </div>
 
-                  {/* Tallas y cantidades de este ítem */}
-                  <div className="space-y-2">
+                  {/* Tallas y cantidades (layout responsivo para móvil) */}
+                  <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold">
                         Tallas y Cantidades que llegan:
                       </span>
                       {rowCategory && rowCategory.defaultSizes.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {rowCategory.defaultSizes.map((s) => {
                             const exists = (row?.sizes || []).some(
                               (x) => x.size === s,
@@ -589,7 +701,7 @@ export const CreateInvoiceModal = ({
                                     ]);
                                   }
                                 }}
-                                className={`px-2.5 py-1 rounded-md text-xs font-bold border cursor-pointer ${
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
                                   exists
                                     ? 'bg-[#1a1a1a] text-white border-[#1a1a1a]'
                                     : 'bg-[var(--color-surface)] border-[var(--color-border)]'
@@ -603,37 +715,59 @@ export const CreateInvoiceModal = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {(row?.sizes || []).map((sq, sqIdx) => (
                         <div
                           key={`${field.id}-sz-${sqIdx}`}
-                          className="flex items-center gap-1.5 p-2 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]"
+                          className="flex items-center gap-2 p-2.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]"
                         >
-                          <input
-                            value={sq.size}
-                            onChange={(e) => {
-                              const next = [...(row?.sizes || [])];
-                              next[sqIdx] = { ...sq, size: e.target.value };
-                              updateSizes(next);
-                            }}
-                            className="w-14 px-1.5 py-1 rounded border border-[var(--color-border)] text-xs font-bold text-center bg-transparent"
-                            placeholder="Talla"
-                          />
-                          <input
-                            type="number"
-                            min={1}
-                            value={sq.quantity}
-                            onChange={(e) => {
-                              const next = [...(row?.sizes || [])];
-                              next[sqIdx] = {
-                                ...sq,
-                                quantity: Number(e.target.value) || 1,
-                              };
-                              updateSizes(next);
-                            }}
-                            className="w-full px-2 py-1 rounded border border-[var(--color-border)] text-xs bg-transparent"
-                            placeholder="Cant"
-                          />
+                          <div className="w-20 shrink-0">
+                            <span className="block text-[10px] font-semibold text-[var(--color-text-muted)] mb-0.5">
+                              Talla
+                            </span>
+                            <input
+                              value={sq.size}
+                              onChange={(e) => {
+                                const next = [...(row?.sizes || [])];
+                                next[sqIdx] = { ...sq, size: e.target.value };
+                                updateSizes(next);
+                              }}
+                              className="w-full px-2 py-2 rounded-lg border border-[var(--color-border)] text-sm font-bold text-center bg-transparent"
+                              placeholder="M"
+                            />
+                          </div>
+
+                          <div className="flex-1 min-w-[84px]">
+                            <span className="block text-[10px] font-semibold text-[var(--color-text-muted)] mb-0.5">
+                              Cantidad
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              value={sq.quantity === 0 ? '' : sq.quantity}
+                              onChange={(e) => {
+                                const next = [...(row?.sizes || [])];
+                                const raw = e.target.value;
+                                next[sqIdx] = {
+                                  ...sq,
+                                  quantity:
+                                    raw === '' ? 0 : Math.max(0, Number(raw)),
+                                };
+                                updateSizes(next);
+                              }}
+                              onBlur={() => {
+                                if (!sq.quantity || sq.quantity < 1) {
+                                  const next = [...(row?.sizes || [])];
+                                  next[sqIdx] = { ...sq, quantity: 1 };
+                                  updateSizes(next);
+                                }
+                              }}
+                              className="w-full px-3 py-2 rounded-lg border border-[var(--color-border)] text-sm font-semibold text-[var(--color-text)] bg-transparent"
+                              placeholder="1"
+                            />
+                          </div>
+
                           {(row?.sizes || []).length > 1 && (
                             <button
                               type="button"
@@ -644,13 +778,15 @@ export const CreateInvoiceModal = ({
                                   ),
                                 )
                               }
-                              className="text-slate-400 hover:text-red-500 cursor-pointer"
+                              aria-label="Quitar talla"
+                              className="mt-4 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           )}
                         </div>
                       ))}
+
                       <button
                         type="button"
                         onClick={() =>
@@ -659,7 +795,7 @@ export const CreateInvoiceModal = ({
                             { size: '', quantity: 1 },
                           ])
                         }
-                        className="px-3 py-2 rounded-xl border border-dashed border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:border-[#e74c3c] hover:text-[#e74c3c] cursor-pointer"
+                        className="px-4 py-3 min-h-[54px] rounded-xl border border-dashed border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:border-[#e74c3c] hover:text-[#e74c3c] cursor-pointer"
                       >
                         + Otra talla
                       </button>
@@ -678,7 +814,7 @@ export const CreateInvoiceModal = ({
                 {formatCOP(computedTotal)}
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
                 <input
                   type="checkbox"
@@ -688,11 +824,19 @@ export const CreateInvoiceModal = ({
                 Ajustar total final de factura
               </label>
               {useManualTotal && (
-                <input
-                  type="number"
-                  {...register('manualTotalAmount')}
-                  className="w-36 px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-sm font-bold text-white"
-                />
+                <div className="w-44">
+                  <Controller
+                    control={control}
+                    name="manualTotalAmount"
+                    render={({ field: f }) => (
+                      <CurrencyInput
+                        value={f.value}
+                        onChange={f.onChange}
+                        inputClassName="!bg-white/10 !border-white/25 !text-white placeholder:!text-white/50"
+                      />
+                    )}
+                  />
+                </div>
               )}
             </div>
           </div>
@@ -701,10 +845,12 @@ export const CreateInvoiceModal = ({
             <Button variant="outline" onClick={handleExplicitCancel}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={createInvoice.isPending}>
-              {createInvoice.isPending
-                ? 'Guardando factura...'
-                : 'Guardar Factura y Sumar Stock'}
+            <Button type="submit" disabled={isSaving}>
+              {isSaving
+                ? 'Guardando...'
+                : isEditing
+                  ? 'Guardar Cambios de Factura'
+                  : 'Guardar Factura y Sumar Stock'}
             </Button>
           </div>
         </form>

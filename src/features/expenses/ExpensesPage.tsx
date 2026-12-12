@@ -29,6 +29,7 @@ import {
 } from '../../utils/formatters';
 import PaymentMethodSelector from '../../components/PaymentMethodSelector';
 import Button from '../../components/ui/Button';
+import CurrencyInput from '../../components/ui/CurrencyInput';
 import { Badge, Card } from '../../components/ui/Card';
 import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
@@ -435,12 +436,10 @@ export const ExpensesPage = () => {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             />
-            <Input
-              type="number"
-              min={1}
-              label="Valor ($) *"
+            <CurrencyInput
+              label="Valor *"
               value={amount}
-              onChange={(e) => setAmount(Number(e.target.value) || 0)}
+              onChange={setAmount}
             />
           </div>
           <PaymentMethodSelector
@@ -487,12 +486,10 @@ export const ExpensesPage = () => {
               value={tplCategory}
               onChange={(e) => setTplCategory(e.target.value)}
             />
-            <Input
-              type="number"
-              min={0}
-              label="Valor Estimado ($)"
+            <CurrencyInput
+              label="Valor Estimado"
               value={tplAmount}
-              onChange={(e) => setTplAmount(Number(e.target.value) || 0)}
+              onChange={setTplAmount}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -544,12 +541,10 @@ export const ExpensesPage = () => {
         size="sm"
       >
         <div className="space-y-4">
-          <Input
-            type="number"
-            min={1}
-            label="Monto Real Pagado ($) *"
+          <CurrencyInput
+            label="Monto Real Pagado *"
             value={recAmount}
-            onChange={(e) => setRecAmount(Number(e.target.value) || 0)}
+            onChange={setRecAmount}
           />
 
           <label className="flex items-center gap-2 text-xs cursor-pointer">

@@ -22,6 +22,7 @@ import {
 } from '../../utils/formatters';
 import PaymentMethodSelector from '../../components/PaymentMethodSelector';
 import Button from '../../components/ui/Button';
+import CurrencyInput from '../../components/ui/CurrencyInput';
 import { Badge, Card } from '../../components/ui/Card';
 import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
@@ -427,12 +428,10 @@ export const SalesPage = () => {
                   value={itemQty}
                   onChange={(e) => setItemQty(Number(e.target.value) || 1)}
                 />
-                <Input
-                  type="number"
-                  min={0}
+                <CurrencyInput
                   label={`Precio Vendido (Sug: ${formatCOP(selectedVariant.effectiveSalePrice)})`}
                   value={itemPrice}
-                  onChange={(e) => setItemPrice(Number(e.target.value) || 0)}
+                  onChange={setItemPrice}
                 />
                 <Button type="button" variant="charcoal" onClick={addToCart}>
                   <Plus className="w-4 h-4" />

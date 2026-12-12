@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
@@ -11,6 +11,7 @@ import type { Brand, Category, Product } from '../../types';
 import QuickBrandModal from '../../components/quick-create/QuickBrandModal';
 import QuickCategoryModal from '../../components/quick-create/QuickCategoryModal';
 import Button from '../../components/ui/Button';
+import CurrencyInput from '../../components/ui/CurrencyInput';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
 
@@ -315,23 +316,41 @@ export const ProductFormModal = ({
               placeholder="Ej: Blanco / Azul"
               {...register('color')}
             />
-            <Input
-              type="number"
-              label="Precio de Compra ($) *"
-              {...register('purchasePrice')}
-              error={errors.purchasePrice?.message}
+            <Controller
+              control={control}
+              name="purchasePrice"
+              render={({ field }) => (
+                <CurrencyInput
+                  label="Precio de Compra *"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={errors.purchasePrice?.message}
+                />
+              )}
             />
-            <Input
-              type="number"
-              label="Precio Mínimo ($) *"
-              {...register('minSalePrice')}
-              error={errors.minSalePrice?.message}
+            <Controller
+              control={control}
+              name="minSalePrice"
+              render={({ field }) => (
+                <CurrencyInput
+                  label="Precio Mínimo *"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={errors.minSalePrice?.message}
+                />
+              )}
             />
-            <Input
-              type="number"
-              label="Precio de Venta ($) *"
-              {...register('salePrice')}
-              error={errors.salePrice?.message}
+            <Controller
+              control={control}
+              name="salePrice"
+              render={({ field }) => (
+                <CurrencyInput
+                  label="Precio de Venta *"
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={errors.salePrice?.message}
+                />
+              )}
             />
           </div>
 
