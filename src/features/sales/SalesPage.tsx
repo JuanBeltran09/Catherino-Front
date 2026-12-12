@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
+  CheckCircle2,
+  Clock,
   Pencil,
   Plus,
   ShoppingBag,
@@ -427,6 +429,33 @@ export const SalesPage = () => {
                         {formatCOP(sp.amount)}
                       </Badge>
                     ))}
+                  {sale.nequiSettlement && (
+                    <Badge
+                      tone={
+                        sale.nequiSettlement.status === 'SETTLED'
+                          ? 'success'
+                          : sale.nequiSettlement.status === 'PARTIAL'
+                            ? 'warning'
+                            : 'neutral'
+                      }
+                    >
+                      {sale.nequiSettlement.status === 'SETTLED' ? (
+                        <>
+                          <CheckCircle2 className="w-3 h-3" /> Retirado a efectivo
+                        </>
+                      ) : sale.nequiSettlement.status === 'PARTIAL' ? (
+                        <>
+                          <Clock className="w-3 h-3" /> Retirado{' '}
+                          {formatCOP(sale.nequiSettlement.settledAmount)} /{' '}
+                          {formatCOP(sale.nequiSettlement.totalNequiAmount)}
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3 h-3" /> Pendiente en Nequi
+                        </>
+                      )}
+                    </Badge>
+                  )}
                   {sale.layaway && (
                     <Badge tone="warning">
                       Retiro Apartado: {sale.layaway.customerName}

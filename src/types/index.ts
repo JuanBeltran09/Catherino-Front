@@ -110,6 +110,20 @@ export interface SalePayment {
   nequiAccount: string | null;
 }
 
+export interface NequiSettlement {
+  status: 'SETTLED' | 'PARTIAL' | 'PENDING';
+  settledAmount: number;
+  totalNequiAmount: number;
+}
+
+export interface NequiAccountBalance {
+  account: string;
+  totalReceived: number;
+  totalExpenses: number;
+  totalTransferredToCash: number;
+  pendingBalance: number;
+}
+
 export interface Sale {
   id: string;
   saleDate: string;
@@ -124,6 +138,7 @@ export interface Sale {
   cancelledAt: string | null;
   layaway?: { id: string; customerName: string } | null;
   payments?: SalePayment[];
+  nequiSettlement?: NequiSettlement | null;
   items: SaleItem[];
 }
 

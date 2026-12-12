@@ -6,6 +6,7 @@ import type {
   DashboardData,
   DateRangePeriod,
   FinanceSummaryReport,
+  NequiAccountBalance,
 } from '../types';
 
 export const useDashboard = () =>
@@ -33,6 +34,13 @@ export const useFinanceSummary = (filters: {
       ),
   });
 
+export const useNequiBalances = () =>
+  useQuery({
+    queryKey: ['reports', 'nequi-balances'],
+    queryFn: () =>
+      apiRequest<NequiAccountBalance[]>('/finance/reports/nequi-balances'),
+  });
+
 export const useCreateCashTransfer = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -49,6 +57,7 @@ export const useCreateCashTransfer = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reports'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['sales'] });
       qc.invalidateQueries({ queryKey: ['nequi-accounts'] });
       toast.success('Retiro de Nequi a Efectivo registrado.');
     },
@@ -64,6 +73,7 @@ export const useDeleteCashTransfer = () => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reports'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['sales'] });
       toast.success('Retiro eliminado.');
     },
     onError: (err: Error) => toast.error(err.message),

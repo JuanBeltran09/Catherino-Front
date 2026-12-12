@@ -1,6 +1,7 @@
 import { Suspense, lazy, useId, useState } from 'react';
 import {
   ArrowLeftRight,
+  CheckCircle2,
   Smartphone,
   Trash2,
   TrendingUp,
@@ -10,6 +11,7 @@ import {
   useCreateCashTransfer,
   useDeleteCashTransfer,
   useFinanceSummary,
+  useNequiBalances,
 } from '../../hooks/useReports';
 import { useNequiAccounts } from '../../hooks/useSales';
 import type { DateRangePeriod, DirectPaymentMethod } from '../../types';
@@ -45,8 +47,22 @@ export const ReportsPage = () => {
   const nequiListId = useId();
 
   const { data: savedNequis = [] } = useNequiAccounts();
+  const { data: nequiBalances = [] } = useNequiBalances();
   const createTransfer = useCreateCashTransfer();
   const deleteTransfer = useDeleteCashTransfer();
+
+  const selectedNequiBalance = nequiBalances.find(
+    (b) => b.account.toLowerCase() === fromNequi.trim().toLowerCase(),
+  );
+
+  const openTransferWithAccount = (account = '', suggestedAmount = 0) => {
+    setFromNequi(account);
+    setTransferAmount(Math.max(0, suggestedAmount));
+    setTransferDate(toLocalDateInputValue());
+    setTransferNotes('');
+    setTransferErr('');
+    setTransferOpen(true);
+  };
 
   const handleCreateTransfer = async () => {
     if (!fromNequi.trim()) {
@@ -108,11 +124,7 @@ export const ReportsPage = () => {
         </div>
         <Button
           variant="charcoal"
-          onClick={() => {
-            setTransferDate(toLocalDateInputValue());
-            setTransferErr('');
-            setTransferOpen(true);
-          }}
+          onClick={() => openTransferWithAccount('', 0)}
         >
           <ArrowLeftRight className="w-4 h-4" />
           Retiro Nequi → Efectivo
@@ -422,6 +434,93 @@ export const ReportsPage = () => {
             </Card>
           </div>
 
+          {/* Saldos Acumulados Históricos por Cuenta Nequi */}
+          {nequiBalances.length > 0 && (
+            <Card className="p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-[#fdecea] dark:bg-red-950/50 text-[#e74c3c]">
+                    <Smartphone className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-bold">
+                      Saldos Acumulados por Cuenta Nequi (Histórico)
+                    </h3>
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      Cuánto tiene cada cuenta pendiente por entregar a efectivo (sumando todos los días menos retiros y gastos en Nequi)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {nequiBalances.map((bal) => {
+                  const isSettled = bal.pendingBalance <= 0;
+                  return (
+                    <div
+                      key={bal.account}
+                      className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-display text-sm font-bold">
+                            {bal.account}
+                          </p>
+                          <p className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
+                            Recibido: {formatCOP(bal.totalReceived)} • Retirado:{' '}
+                            {formatCOP(bal.totalTransferredToCash)}
+                            {bal.totalExpenses > 0
+                              ? ` • Gastos: ${formatCOP(bal.totalExpenses)}`
+                              : ''}
+                          </p>
+                        </div>
+                        <Badge tone={isSettled ? 'success' : 'warning'}>
+                          {isSettled ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3" /> Al día
+                            </>
+                          ) : (
+                            'Por retirar'
+                          )}
+                        </Badge>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)]">
+                        <div>
+                          <span className="text-[11px] text-[var(--color-text-muted)] block">
+                            Saldo acumulado
+                          </span>
+                          <span
+                            className={`font-display text-lg font-extrabold ${
+                              isSettled ? 'text-emerald-600' : 'text-[#e74c3c]'
+                            }`}
+                          >
+                            {formatCOP(Math.max(0, bal.pendingBalance))}
+                          </span>
+                        </div>
+                        {!isSettled && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              openTransferWithAccount(
+                                bal.account,
+                                bal.pendingBalance,
+                              )
+                            }
+                          >
+                            <ArrowLeftRight className="w-3.5 h-3.5" />
+                            Retirar
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
+
           {/* Gráficos Recharts con React.lazy */}
           <Suspense
             fallback={
@@ -497,20 +596,49 @@ export const ReportsPage = () => {
             </datalist>
             {savedNequis.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {savedNequis.map((acc) => (
-                  <button
-                    key={acc}
-                    type="button"
-                    onClick={() => setFromNequi(acc)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer ${
-                      fromNequi === acc
-                        ? 'bg-[#e74c3c] text-white'
-                        : 'bg-[var(--color-surface-muted)] border border-[var(--color-border)] hover:border-[#e74c3c]'
-                    }`}
-                  >
-                    {acc}
-                  </button>
-                ))}
+                {savedNequis.map((acc) => {
+                  const bal = nequiBalances.find(
+                    (b) => b.account.toLowerCase() === acc.toLowerCase(),
+                  );
+                  return (
+                    <button
+                      key={acc}
+                      type="button"
+                      onClick={() => {
+                        setFromNequi(acc);
+                        if (bal && bal.pendingBalance > 0 && transferAmount === 0) {
+                          setTransferAmount(bal.pendingBalance);
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer ${
+                        fromNequi === acc
+                          ? 'bg-[#e74c3c] text-white'
+                          : 'bg-[var(--color-surface-muted)] border border-[var(--color-border)] hover:border-[#e74c3c]'
+                      }`}
+                    >
+                      {acc}
+                      {bal ? ` (${formatCOP(Math.max(0, bal.pendingBalance))})` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {selectedNequiBalance && (
+              <div className="p-2.5 rounded-xl bg-[var(--color-surface-muted)] border border-[var(--color-border)] flex items-center justify-between text-xs">
+                <span className="text-[var(--color-text-muted)]">
+                  Saldo acumulado pendiente en {selectedNequiBalance.account}:
+                </span>
+                <span
+                  className={`font-bold ${
+                    selectedNequiBalance.pendingBalance <= 0
+                      ? 'text-emerald-600'
+                      : 'text-[#e74c3c]'
+                  }`}
+                >
+                  {selectedNequiBalance.pendingBalance <= 0
+                    ? '$0 (Al día)'
+                    : formatCOP(selectedNequiBalance.pendingBalance)}
+                </span>
               </div>
             )}
           </div>
