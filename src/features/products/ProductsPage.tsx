@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  ChevronDown,
   DollarSign,
   Download,
   Package,
@@ -36,8 +37,14 @@ const ProductCard = React.memo(
     onDelete: (p: Product) => void;
     onAdjustStock: (variant: ProductVariant, nextStock: number) => void;
   }) => {
+    const [variantsOpen, setVariantsOpen] = useState(false);
+
+    const visibleVariants = product.variants.filter(
+      (v) => v.stock > 0 || v.reservedStock > 0,
+    );
+
     const sizeCounts = new Map<string, number>();
-    for (const v of product.variants) {
+    for (const v of visibleVariants) {
       sizeCounts.set(v.size, (sizeCounts.get(v.size) ?? 0) + 1);
     }
 
@@ -104,55 +111,89 @@ const ProductCard = React.memo(
             </div>
           </div>
 
-          {/* Variantes / Lotes por talla y costo */}
-          <div className="mt-4">
-            <p className="text-[11px] font-semibold text-[var(--color-text-muted)] mb-2">
-              Tallas y Lotes:
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {product.variants.map((v) => {
-                const hasMultipleLots = (sizeCounts.get(v.size) ?? 0) > 1;
-                return (
-                  <div
-                    key={v.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-xs"
-                  >
-                    <span className="font-bold">{v.size}</span>
-                    {hasMultipleLots && (
-                      <span className="text-[10px] text-amber-600 font-semibold">
-                        ({formatCOP(v.purchasePrice)})
-                      </span>
-                    )}
-                    <span className="text-[var(--color-text-muted)]">•</span>
-                    <button
-                      type="button"
-                      onClick={() => onAdjustStock(v, Math.max(0, v.stock - 1))}
-                      disabled={v.stock === 0}
-                      className="w-5 h-5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 disabled:opacity-40 font-bold cursor-pointer"
-                      title="Restar 1"
-                    >
-                      -
-                    </button>
-                    <span className="font-bold min-w-[16px] text-center">
-                      {v.stock}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onAdjustStock(v, v.stock + 1)}
-                      className="w-5 h-5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-bold cursor-pointer"
-                      title="Sumar 1"
-                    >
-                      +
-                    </button>
-                    {v.reservedStock > 0 && (
-                      <span className="text-[10px] text-amber-600 font-semibold">
-                        +{v.reservedStock} ap.
-                      </span>
-                    )}
+          {/* Acordeón desplegable de Tallas y Lotes */}
+          <div className="mt-4 rounded-xl border border-[var(--color-border)] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setVariantsOpen((prev) => !prev)}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-[var(--color-surface-muted)] hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-xs font-semibold cursor-pointer"
+              aria-expanded={variantsOpen}
+            >
+              <span className="flex items-center gap-2 truncate">
+                <span>Tallas y Lotes ({visibleVariants.length})</span>
+                {!variantsOpen && visibleVariants.length > 0 && (
+                  <span className="text-[11px] font-normal text-[var(--color-text-muted)] truncate">
+                    {visibleVariants
+                      .slice(0, 4)
+                      .map((v) => `${v.size}:${v.stock}`)
+                      .join(' • ')}
+                    {visibleVariants.length > 4 ? '…' : ''}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 shrink-0 text-[var(--color-text-muted)] transition-transform duration-200 ${
+                  variantsOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {variantsOpen && (
+              <div className="p-3 bg-[var(--color-surface)] border-t border-[var(--color-border)]">
+                {visibleVariants.length === 0 ? (
+                  <p className="text-xs text-[var(--color-text-muted)] text-center py-2">
+                    Sin tallas con stock disponible.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {visibleVariants.map((v) => {
+                      const hasMultipleLots = (sizeCounts.get(v.size) ?? 0) > 1;
+                      return (
+                        <div
+                          key={v.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] text-xs"
+                        >
+                          <span className="font-bold">{v.size}</span>
+                          {hasMultipleLots && (
+                            <span className="text-[10px] text-amber-600 font-semibold">
+                              ({formatCOP(v.purchasePrice)})
+                            </span>
+                          )}
+                          <span className="text-[var(--color-text-muted)]">•</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAdjustStock(v, Math.max(0, v.stock - 1))
+                            }
+                            disabled={v.stock === 0}
+                            className="w-6 h-6 rounded bg-white dark:bg-slate-800 border border-[var(--color-border)] hover:bg-slate-100 disabled:opacity-40 font-bold cursor-pointer"
+                            title="Restar 1"
+                          >
+                            -
+                          </button>
+                          <span className="font-bold min-w-[16px] text-center">
+                            {v.stock}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onAdjustStock(v, v.stock + 1)}
+                            className="w-6 h-6 rounded bg-white dark:bg-slate-800 border border-[var(--color-border)] hover:bg-slate-100 font-bold cursor-pointer"
+                            title="Sumar 1"
+                          >
+                            +
+                          </button>
+                          {v.reservedStock > 0 && (
+                            <span className="text-[10px] text-amber-600 font-semibold">
+                              +{v.reservedStock} ap.
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

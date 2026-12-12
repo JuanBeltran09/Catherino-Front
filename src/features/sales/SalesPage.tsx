@@ -527,6 +527,23 @@ export const SalesPage = () => {
         size="lg"
       >
         <div className="space-y-5">
+          {editingSale?.nequiSettlement &&
+            editingSale.nequiSettlement.settledAmount > 0 && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <span>
+                  Ya se retiraron{' '}
+                  <strong>
+                    {formatCOP(editingSale.nequiSettlement.settledAmount)}
+                  </strong>{' '}
+                  de este Nequi a efectivo. Si reduces ese valor y el saldo de
+                  esa cuenta Nequi queda en negativo, primero deshaz el retiro en
+                  Reportes o conserva ese monto en Nequi usando pago{' '}
+                  <strong>Mixto</strong>.
+                </span>
+              </div>
+            )}
+
           {/* Selector de prenda con buscador integrado */}
           <div className="p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-muted)] space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
