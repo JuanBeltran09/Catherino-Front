@@ -35,10 +35,14 @@ export const QuickBrandModal = ({
   });
 
   const onSubmit = async (values: FormValues) => {
-    const created = await createBrand.mutateAsync(values);
-    reset();
-    onCreated(created);
-    onClose();
+    try {
+      const created = await createBrand.mutateAsync(values);
+      reset();
+      onCreated(created);
+      onClose();
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   return (
@@ -48,6 +52,8 @@ export const QuickBrandModal = ({
       title="Nueva Marca / Proveedor"
       subtitle="Se guardará y seleccionará sin perder los datos del formulario actual."
       size="sm"
+      isSubmitting={createBrand.isPending}
+      submittingLabel="Creando marca..."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Input
@@ -66,11 +72,19 @@ export const QuickBrandModal = ({
           error={errors.contactInfo?.message}
         />
         <div className="flex justify-end gap-3 pt-2">
-          <Button variant="outline" onClick={onClose}>
+          <Button
+            variant="outline"
+            onClick={onClose}
+            disabled={createBrand.isPending}
+          >
             Cancelar
           </Button>
-          <Button type="submit" disabled={createBrand.isPending}>
-            {createBrand.isPending ? 'Guardando...' : 'Crear y Seleccionar'}
+          <Button
+            type="submit"
+            loading={createBrand.isPending}
+            loadingText="Creando marca..."
+          >
+            Crear y Seleccionar
           </Button>
         </div>
       </form>

@@ -211,6 +211,8 @@ export const ProductFormModal = ({
     }
   };
 
+  const isSaving = createProduct.isPending || updateProduct.isPending;
+
   return (
     <>
       <Modal
@@ -219,6 +221,12 @@ export const ProductFormModal = ({
         title={isEditing ? `Editar: ${product?.name}` : 'Nuevo Producto'}
         subtitle="Administra precios, marca, categoría y tallas disponibles."
         size="lg"
+        isSubmitting={isSaving}
+        submittingLabel={
+          isEditing
+            ? 'Guardando cambios del producto...'
+            : 'Creando producto...'
+        }
       >
         {!isEditing && hasDraft && (
           <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2 text-xs">
@@ -481,12 +489,13 @@ export const ProductFormModal = ({
             )}
 
             <div className="flex gap-3">
-              <Button variant="outline" onClick={onClose}>
+              <Button variant="outline" onClick={onClose} disabled={isSaving}>
                 Cerrar
               </Button>
               <Button
                 type="submit"
-                disabled={createProduct.isPending || updateProduct.isPending}
+                loading={isSaving}
+                loadingText={isEditing ? 'Guardando...' : 'Creando producto...'}
               >
                 {isEditing ? 'Guardar cambios' : 'Crear Producto'}
               </Button>

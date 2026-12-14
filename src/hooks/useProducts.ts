@@ -9,6 +9,7 @@ export interface ProductFilters {
   categoryId?: string;
   size?: string;
   lowStockOnly?: boolean;
+  stockStatus?: 'in_stock' | 'out_of_stock' | 'all';
 }
 
 export interface ProductPayload {
@@ -40,6 +41,7 @@ export const useProducts = (filters: ProductFilters = {}) =>
           categoryId: filters.categoryId,
           size: filters.size,
           lowStockOnly: filters.lowStockOnly ? 'true' : undefined,
+          stockStatus: filters.stockStatus,
         })}`,
       ),
   });

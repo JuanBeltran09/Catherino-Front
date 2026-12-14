@@ -357,3 +357,49 @@ export interface DashboardData {
     itemsSummary: string;
   }>;
 }
+
+export interface AdminUser {
+  id: string;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  isActive: boolean;
+  mfaEnabled: boolean;
+  mfaConfirmedAt?: string | null;
+  lastLoginAt?: string | null;
+  invitePending?: boolean;
+  inviteExpiresAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface MfaEnrollmentResponse {
+  requires2Fa?: false;
+  requiresMfaSetup?: true;
+  enrollmentToken: string;
+  qrDataUrl: string;
+  manualSetupKey: string;
+  recoveryCodes: string[];
+  expiresIn: number;
+}
+
+export interface LoginChallengeResponse {
+  requires2Fa: true;
+  requiresMfaSetup: false;
+  tempToken: string;
+  expiresIn: number;
+}
+
+export type AdminLoginResponse = LoginChallengeResponse | MfaEnrollmentResponse;
+
+export interface AdminSessionResponse {
+  accessToken: string;
+  expiresIn: number;
+  user: AdminUser;
+}
+
+export interface AdminInviteResponse {
+  admin: AdminUser;
+  activationCode: string;
+  expiresAt: string;
+}

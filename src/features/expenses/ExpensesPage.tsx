@@ -16,6 +16,7 @@ import {
   usePayRecurringExpense,
   useRecurringExpenses,
 } from '../../hooks/useExpenses';
+import { usePagination } from '../../hooks/usePagination';
 import type {
   DateRangePeriod,
   DirectPaymentMethod,
@@ -34,6 +35,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 
 export const ExpensesPage = () => {
   const [refDate, setRefDate] = useState(toLocalDateInputValue());
@@ -94,31 +96,39 @@ export const ExpensesPage = () => {
       return;
     }
     setNequiErr('');
-    await createExpense.mutateAsync({
-      concept: concept.trim(),
-      category: category.trim() || 'Otros',
-      amount,
-      paymentMethod: payMethod,
-      nequiAccount: payMethod === 'NEQUI' ? nequiAcc.trim() : undefined,
-    });
-    setConcept('');
-    setAmount(0);
-    setNequiAcc('');
-    setDirectOpen(false);
+    try {
+      await createExpense.mutateAsync({
+        concept: concept.trim(),
+        category: category.trim() || 'Otros',
+        amount,
+        paymentMethod: payMethod,
+        nequiAccount: payMethod === 'NEQUI' ? nequiAcc.trim() : undefined,
+      });
+      setConcept('');
+      setAmount(0);
+      setNequiAcc('');
+      setDirectOpen(false);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   const handleCreateTemplate = async () => {
     if (!tplName.trim() || tplAmount < 0) return;
-    await createTemplate.mutateAsync({
-      name: tplName.trim(),
-      category: tplCategory.trim() || 'Servicios Públicos',
-      estimatedAmount: tplAmount,
-      frequency: tplFreq,
-      dueDay: tplDueDay || undefined,
-    });
-    setTplName('');
-    setTplAmount(0);
-    setTplOpen(false);
+    try {
+      await createTemplate.mutateAsync({
+        name: tplName.trim(),
+        category: tplCategory.trim() || 'Servicios Públicos',
+        estimatedAmount: tplAmount,
+        frequency: tplFreq,
+        dueDay: tplDueDay || undefined,
+      });
+      setTplName('');
+      setTplAmount(0);
+      setTplOpen(false);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   const openPayRecurring = (
@@ -141,18 +151,32 @@ export const ExpensesPage = () => {
     }
     setRecNequiErr('');
 
-    await payRecurring.mutateAsync({
-      id: payTarget.template.id,
-      amount: recAmount,
-      paymentMethod: recMethod,
-      nequiAccount: recMethod === 'NEQUI' ? recNequi.trim() : undefined,
-      periodKey: payTarget.periodKey,
-      updateEstimatedAmount: updateEstimated,
-    });
-    setPayTarget(null);
+    try {
+      await payRecurring.mutateAsync({
+        id: payTarget.template.id,
+        amount: recAmount,
+        paymentMethod: recMethod,
+        nequiAccount: recMethod === 'NEQUI' ? recNequi.trim() : undefined,
+        periodKey: payTarget.periodKey,
+        updateEstimatedAmount: updateEstimated,
+      });
+      setPayTarget(null);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   const totalPeriodExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+
+  const recurringPagination = usePagination(recurring, {
+    defaultPageSize: 8,
+    resetDeps: [refDate],
+  });
+
+  const expensesPagination = usePagination(expenses, {
+    defaultPageSize: 10,
+    resetDeps: [period, refDate, startDate, endDate],
+  });
 
   return (
     <div className="space-y-8">
@@ -212,8 +236,9 @@ export const ExpensesPage = () => {
             }
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {recurring.map((tpl) => (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+              {recurringPagination.paginatedItems.map((tpl) => (
               <Card
                 key={tpl.id}
                 className="p-5 flex flex-col justify-between gap-4"
@@ -306,6 +331,18 @@ export const ExpensesPage = () => {
                 </div>
               </Card>
             ))}
+            </div>
+
+            <PaginationBar
+              currentPage={recurringPagination.currentPage}
+              totalPages={recurringPagination.totalPages}
+              totalItems={recurringPagination.totalItems}
+              pageSize={recurringPagination.pageSize}
+              pageSizeOptions={[8, 16, 32]}
+              onPageChange={recurringPagination.setCurrentPage}
+              onPageSizeChange={recurringPagination.setPageSize}
+              itemLabel="gastos recurrentes"
+            />
           </div>
         )}
       </section>
@@ -373,8 +410,9 @@ export const ExpensesPage = () => {
             description="Registra gastos de onces, bolsas, elementos de aseo o confirma un gasto recurrente."
           />
         ) : (
-          <div className="space-y-2.5">
-            {expenses.map((exp) => (
+          <div className="space-y-4">
+            <div className="space-y-2.5">
+              {expensesPagination.paginatedItems.map((exp) => (
               <Card
                 key={exp.id}
                 className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 card-virtual-item"
@@ -410,6 +448,18 @@ export const ExpensesPage = () => {
                 </div>
               </Card>
             ))}
+            </div>
+
+            <PaginationBar
+              currentPage={expensesPagination.currentPage}
+              totalPages={expensesPagination.totalPages}
+              totalItems={expensesPagination.totalItems}
+              pageSize={expensesPagination.pageSize}
+              pageSizeOptions={[10, 20, 50]}
+              onPageChange={expensesPagination.setCurrentPage}
+              onPageSizeChange={expensesPagination.setPageSize}
+              itemLabel="gastos"
+            />
           </div>
         )}
       </section>
@@ -421,6 +471,8 @@ export const ExpensesPage = () => {
         title="Registrar Gasto Directo"
         subtitle="Se aplica inmediatamente a los gastos y al flujo de caja del día."
         size="sm"
+        isSubmitting={createExpense.isPending}
+        submittingLabel="Registrando gasto directo..."
       >
         <div className="space-y-4">
           <Input
@@ -450,14 +502,18 @@ export const ExpensesPage = () => {
             nequiError={nequiErr}
           />
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setDirectOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setDirectOpen(false)}
+              disabled={createExpense.isPending}
+            >
               Cancelar
             </Button>
             <Button
               onClick={handleCreateDirect}
-              disabled={
-                !concept.trim() || amount <= 0 || createExpense.isPending
-              }
+              disabled={!concept.trim() || amount <= 0}
+              loading={createExpense.isPending}
+              loadingText="Guardando gasto..."
             >
               Guardar Gasto
             </Button>
@@ -472,6 +528,8 @@ export const ExpensesPage = () => {
         title="Nuevo Gasto Recurrente"
         subtitle="Se mostrará pendiente cada ciclo hasta que pulses Pagado."
         size="sm"
+        isSubmitting={createTemplate.isPending}
+        submittingLabel="Creando plantilla recurrente..."
       >
         <div className="space-y-4">
           <Input
@@ -515,12 +573,18 @@ export const ExpensesPage = () => {
             />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setTplOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setTplOpen(false)}
+              disabled={createTemplate.isPending}
+            >
               Cancelar
             </Button>
             <Button
               onClick={handleCreateTemplate}
-              disabled={!tplName.trim() || createTemplate.isPending}
+              disabled={!tplName.trim()}
+              loading={createTemplate.isPending}
+              loadingText="Creando plantilla..."
             >
               Crear Plantilla
             </Button>
@@ -539,6 +603,8 @@ export const ExpensesPage = () => {
             : undefined
         }
         size="sm"
+        isSubmitting={payRecurring.isPending}
+        submittingLabel="Confirmando pago recurrente..."
       >
         <div className="space-y-4">
           <CurrencyInput
@@ -566,13 +632,19 @@ export const ExpensesPage = () => {
           />
 
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setPayTarget(null)}>
+            <Button
+              variant="outline"
+              onClick={() => setPayTarget(null)}
+              disabled={payRecurring.isPending}
+            >
               Cancelar
             </Button>
             <Button
               variant="success"
               onClick={handlePayRecurring}
-              disabled={recAmount <= 0 || payRecurring.isPending}
+              disabled={recAmount <= 0}
+              loading={payRecurring.isPending}
+              loadingText="Confirmando pago..."
             >
               Confirmar Pagado
             </Button>
@@ -585,13 +657,18 @@ export const ExpensesPage = () => {
         onClose={() => setExpenseToDelete(null)}
         onConfirm={async () => {
           if (!expenseToDelete) return;
-          await deleteExpense.mutateAsync(expenseToDelete);
-          setExpenseToDelete(null);
+          try {
+            await deleteExpense.mutateAsync(expenseToDelete);
+            setExpenseToDelete(null);
+          } catch {
+            // Toast ya mostrado
+          }
         }}
         title="Eliminar Gasto"
         message="¿Deseas eliminar este gasto del historial?"
         confirmLabel="Eliminar"
         loading={deleteExpense.isPending}
+        loadingLabel="Eliminando gasto..."
       />
 
       <ConfirmDialog
@@ -599,13 +676,18 @@ export const ExpensesPage = () => {
         onClose={() => setTplToDelete(null)}
         onConfirm={async () => {
           if (!tplToDelete) return;
-          await deleteTemplate.mutateAsync(tplToDelete);
-          setTplToDelete(null);
+          try {
+            await deleteTemplate.mutateAsync(tplToDelete);
+            setTplToDelete(null);
+          } catch {
+            // Toast ya mostrado
+          }
         }}
         title="Eliminar Gasto Recurrente"
         message="¿Eliminar esta plantilla recurrente? Los gastos ya pagados en meses anteriores se conservarán."
         confirmLabel="Eliminar"
         loading={deleteTemplate.isPending}
+        loadingLabel="Eliminando plantilla..."
       />
     </div>
   );

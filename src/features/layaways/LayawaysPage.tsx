@@ -16,6 +16,7 @@ import {
   useLayaways,
   useLayawaysSummary,
 } from '../../hooks/useLayaways';
+import { usePagination } from '../../hooks/usePagination';
 import { useProducts } from '../../hooks/useProducts';
 import type {
   DirectPaymentMethod,
@@ -34,6 +35,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 
 interface LayawayCartItem {
@@ -58,6 +60,19 @@ export const LayawaysPage = () => {
   const addPayment = useAddLayawayPayment();
   const completeLayaway = useCompleteLayaway();
   const cancelLayaway = useCancelLayaway();
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedLayaways,
+  } = usePagination(layaways, {
+    defaultPageSize: 10,
+    resetDeps: [statusFilter, search],
+  });
 
   // Modal Nuevo Apartado
   const [createOpen, setCreateOpen] = useState(false);
@@ -338,17 +353,21 @@ export const LayawaysPage = () => {
     }
     setRefundNequiErr('');
 
-    await cancelLayaway.mutateAsync({
-      id: cancelTarget.id,
-      refunded,
-      refundMethod:
-        refunded && cancelTarget.paidAmount > 0 ? refundMethod : undefined,
-      refundNequiAccount:
-        refunded && cancelTarget.paidAmount > 0 && refundMethod === 'NEQUI'
-          ? refundNequi.trim()
-          : undefined,
-    });
-    setCancelTarget(null);
+    try {
+      await cancelLayaway.mutateAsync({
+        id: cancelTarget.id,
+        refunded,
+        refundMethod:
+          refunded && cancelTarget.paidAmount > 0 ? refundMethod : undefined,
+        refundNequiAccount:
+          refunded && cancelTarget.paidAmount > 0 && refundMethod === 'NEQUI'
+            ? refundNequi.trim()
+            : undefined,
+      });
+      setCancelTarget(null);
+    } catch {
+      // Toast ya mostrado
+    }
   };
 
   return (
@@ -457,8 +476,9 @@ export const LayawaysPage = () => {
           action={<Button onClick={() => setCreateOpen(true)}>Crear apartado</Button>}
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {layaways.map((lay) => {
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {paginatedLayaways.map((lay) => {
             const pct =
               lay.totalAmount > 0
                 ? Math.min(100, Math.round((lay.paidAmount / lay.totalAmount) * 100))
@@ -607,6 +627,18 @@ export const LayawaysPage = () => {
               </Card>
             );
           })}
+          </div>
+
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 40]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="apartados"
+          />
         </div>
       )}
 
@@ -617,6 +649,8 @@ export const LayawaysPage = () => {
         title="Nuevo Apartado"
         subtitle="Descuenta stock disponible inmediatamente hacia prendas apartadas."
         size="lg"
+        isSubmitting={createLayaway.isPending}
+        submittingLabel="Creando apartado y reservando prendas..."
       >
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -763,7 +797,11 @@ export const LayawaysPage = () => {
           </div>
 
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setCreateOpen(false)}
+              disabled={createLayaway.isPending}
+            >
               Cancelar
             </Button>
             <Button
@@ -771,11 +809,12 @@ export const LayawaysPage = () => {
               disabled={
                 !customerName.trim() ||
                 effectiveCart.length === 0 ||
-                initialPayment > cartTotal ||
-                createLayaway.isPending
+                initialPayment > cartTotal
               }
+              loading={createLayaway.isPending}
+              loadingText="Creando apartado..."
             >
-              {createLayaway.isPending ? 'Creando...' : 'Confirmar Apartado'}
+              Confirmar Apartado
             </Button>
           </div>
         </div>
@@ -792,6 +831,8 @@ export const LayawaysPage = () => {
             : undefined
         }
         size="sm"
+        isSubmitting={addPayment.isPending}
+        submittingLabel="Registrando abono..."
       >
         <div className="space-y-4">
           <CurrencyInput
@@ -822,7 +863,11 @@ export const LayawaysPage = () => {
             }}
           />
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setPaymentTarget(null)}>
+            <Button
+              variant="outline"
+              onClick={() => setPaymentTarget(null)}
+              disabled={addPayment.isPending}
+            >
               Cancelar
             </Button>
             <Button
@@ -831,9 +876,10 @@ export const LayawaysPage = () => {
                 payAmount <= 0 ||
                 Boolean(
                   paymentTarget && payAmount > paymentTarget.pendingBalance,
-                ) ||
-                addPayment.isPending
+                )
               }
+              loading={addPayment.isPending}
+              loadingText="Guardando abono..."
             >
               Guardar Abono
             </Button>
@@ -847,6 +893,8 @@ export const LayawaysPage = () => {
         onClose={() => setCompleteTarget(null)}
         title={`Retirar Apartado — ${completeTarget?.customerName ?? ''}`}
         size="sm"
+        isSubmitting={completeLayaway.isPending}
+        submittingLabel="Procesando retiro y generando venta..."
       >
         {completeTarget && (
           <div className="space-y-4">
@@ -887,13 +935,18 @@ export const LayawaysPage = () => {
             )}
 
             <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setCompleteTarget(null)}>
+              <Button
+                variant="outline"
+                onClick={() => setCompleteTarget(null)}
+                disabled={completeLayaway.isPending}
+              >
                 Cancelar
               </Button>
               <Button
                 variant="success"
                 onClick={handleComplete}
-                disabled={completeLayaway.isPending}
+                loading={completeLayaway.isPending}
+                loadingText="Procesando retiro..."
               >
                 Confirmar Retiro y Venta
               </Button>
@@ -908,6 +961,8 @@ export const LayawaysPage = () => {
         onClose={() => setCancelTarget(null)}
         title={`Cancelar Apartado — ${cancelTarget?.customerName ?? ''}`}
         size="sm"
+        isSubmitting={cancelLayaway.isPending}
+        submittingLabel="Cancelando apartado y devolviendo stock..."
       >
         {cancelTarget && (
           <div className="space-y-4">
@@ -953,13 +1008,18 @@ export const LayawaysPage = () => {
             )}
 
             <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setCancelTarget(null)}>
+              <Button
+                variant="outline"
+                onClick={() => setCancelTarget(null)}
+                disabled={cancelLayaway.isPending}
+              >
                 Volver
               </Button>
               <Button
                 variant="danger"
                 onClick={handleCancel}
-                disabled={cancelLayaway.isPending}
+                loading={cancelLayaway.isPending}
+                loadingText="Cancelando..."
               >
                 Confirmar Cancelación
               </Button>

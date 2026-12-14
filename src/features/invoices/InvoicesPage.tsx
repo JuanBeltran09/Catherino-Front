@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, Eye, FileSpreadsheet, Pencil, Plus } from 'lucide-react';
 import { useBrands } from '../../hooks/useBrands';
 import { useInvoices, useUpdateInvoiceStatus } from '../../hooks/useInvoices';
+import { usePagination } from '../../hooks/usePagination';
 import type { InvoiceStatus, PurchaseInvoice } from '../../types';
 import { formatCOP, formatDate } from '../../utils/formatters';
 import Button from '../../components/ui/Button';
@@ -9,6 +10,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import CreateInvoiceModal from './CreateInvoiceModal';
 
@@ -29,6 +31,19 @@ export const InvoicesPage = () => {
     status: statusFilter,
   });
   const updateStatus = useUpdateInvoiceStatus();
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedInvoices,
+  } = usePagination(invoices, {
+    defaultPageSize: 10,
+    resetDeps: [brandId, statusFilter],
+  });
 
   return (
     <div className="space-y-6">
@@ -90,8 +105,9 @@ export const InvoicesPage = () => {
           }
         />
       ) : (
-        <div className="space-y-3">
-          {invoices.map((inv) => {
+        <div className="space-y-4">
+          <div className="space-y-3">
+            {paginatedInvoices.map((inv) => {
             const overdue =
               inv.status === 'PENDIENTE' && new Date(inv.dueDate) < new Date();
             const totalUnits = inv.items.reduce((s, i) => s + i.quantity, 0);
@@ -180,6 +196,18 @@ export const InvoicesPage = () => {
               </Card>
             );
           })}
+          </div>
+
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="facturas"
+          />
         </div>
       )}
 

@@ -9,6 +9,7 @@ import {
   ShoppingBag,
   Trash2,
 } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import { useProducts } from '../../hooks/useProducts';
 import {
   useCancelSale,
@@ -37,6 +38,7 @@ import { Badge, Card } from '../../components/ui/Card';
 import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
 import { Input, Select } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 
 interface CartLine {
@@ -292,6 +294,20 @@ export const SalesPage = () => {
 
   const periodTotal = sales.reduce((sum, s) => sum + s.totalAmount, 0);
   const periodProfit = sales.reduce((sum, s) => sum + s.totalProfit, 0);
+  const isSavingSale = createSale.isPending || updateSale.isPending;
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedSales,
+  } = usePagination(sales, {
+    defaultPageSize: 10,
+    resetDeps: [period, refDate, startDate, endDate, paymentFilter],
+  });
 
   return (
     <div className="space-y-6">
@@ -420,8 +436,9 @@ export const SalesPage = () => {
           }
         />
       ) : (
-        <div className="space-y-3">
-          {sales.map((sale) => (
+        <div className="space-y-4">
+          <div className="space-y-3">
+            {paginatedSales.map((sale) => (
             <Card
               key={sale.id}
               className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 card-virtual-item"
@@ -524,6 +541,18 @@ export const SalesPage = () => {
               </div>
             </Card>
           ))}
+          </div>
+
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 20, 50]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="ventas"
+          />
         </div>
       )}
 
@@ -538,6 +567,10 @@ export const SalesPage = () => {
             : 'Puedes ajustar libremente el precio de venta por prenda.'
         }
         size="lg"
+        isSubmitting={isSavingSale}
+        submittingLabel={
+          editingSale ? 'Guardando cambios de la venta...' : 'Registrando venta...'
+        }
       >
         <div className="space-y-5">
           {editingSale?.nequiSettlement &&
@@ -739,22 +772,22 @@ export const SalesPage = () => {
               </span>
             </div>
             <div className="flex gap-3">
-              <Button variant="outline" onClick={() => setSaleModalOpen(false)}>
+              <Button
+                variant="outline"
+                onClick={() => setSaleModalOpen(false)}
+                disabled={isSavingSale}
+              >
                 Cancelar
               </Button>
               <Button
                 onClick={handleSubmitSale}
-                disabled={
-                  effectiveCart.length === 0 ||
-                  createSale.isPending ||
-                  updateSale.isPending
+                disabled={effectiveCart.length === 0}
+                loading={isSavingSale}
+                loadingText={
+                  editingSale ? 'Guardando cambios...' : 'Registrando venta...'
                 }
               >
-                {createSale.isPending || updateSale.isPending
-                  ? 'Guardando...'
-                  : editingSale
-                    ? 'Guardar Cambios'
-                    : 'Confirmar Venta'}
+                {editingSale ? 'Guardar Cambios' : 'Confirmar Venta'}
               </Button>
             </div>
           </div>
@@ -766,13 +799,18 @@ export const SalesPage = () => {
         onClose={() => setSaleToCancel(null)}
         onConfirm={async () => {
           if (!saleToCancel) return;
-          await cancelSale.mutateAsync(saleToCancel);
-          setSaleToCancel(null);
+          try {
+            await cancelSale.mutateAsync(saleToCancel);
+            setSaleToCancel(null);
+          } catch {
+            // Toast ya mostrado
+          }
         }}
         title="Anular Venta"
         message="¿Anular esta venta? Las unidades vendidas regresarán automáticamente al stock disponible."
         confirmLabel="Anular y devolver stock"
         loading={cancelSale.isPending}
+        loadingLabel="Anulando venta y devolviendo stock..."
       />
     </div>
   );

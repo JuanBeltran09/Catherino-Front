@@ -1,9 +1,12 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ChevronDown,
   DollarSign,
   Download,
   Package,
+  PackagePlus,
+  PackageX,
   Pencil,
   Plus,
   Search,
@@ -11,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useBrands } from '../../hooks/useBrands';
 import { useCategories } from '../../hooks/useCategories';
+import { usePagination } from '../../hooks/usePagination';
 import {
   useDeleteProduct,
   useProducts,
@@ -20,19 +24,29 @@ import type { Product, ProductVariant } from '../../types';
 import { formatCOP } from '../../utils/formatters';
 import Button from '../../components/ui/Button';
 import { Badge, Card } from '../../components/ui/Card';
-import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
+import {
+  ConfirmDialog,
+  EmptyState,
+  SkeletonGrid,
+} from '../../components/ui/Feedback';
 import { Select } from '../../components/ui/FormControls';
+import MarqueeText from '../../components/ui/MarqueeText';
+import PaginationBar from '../../components/ui/PaginationBar';
 import SearchableSelect from '../../components/ui/SearchableSelect';
 import ProductFormModal from './ProductFormModal';
+
+type StockTab = 'in_stock' | 'out_of_stock';
 
 const ProductCard = React.memo(
   ({
     product,
+    isOutOfStockTab,
     onEdit,
     onDelete,
     onAdjustStock,
   }: {
     product: Product;
+    isOutOfStockTab: boolean;
     onEdit: (p: Product) => void;
     onDelete: (p: Product) => void;
     onAdjustStock: (variant: ProductVariant, nextStock: number) => void;
@@ -49,10 +63,10 @@ const ProductCard = React.memo(
     }
 
     return (
-      <Card className="p-5 flex flex-col justify-between gap-4 card-virtual-item">
-        <div>
+      <Card className="p-5 flex flex-col justify-between gap-4 card-virtual-item overflow-hidden">
+        <div className="min-w-0">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 {product.code && (
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[var(--color-text-muted)]">
@@ -62,11 +76,13 @@ const ProductCard = React.memo(
                 <Badge tone="neutral">{product.brand.name}</Badge>
                 <Badge tone="info">{product.category.name}</Badge>
               </div>
-              <h3 className="font-display text-base font-bold mt-2 truncate">
-                {product.name}
-              </h3>
+              <MarqueeText
+                text={product.name}
+                as="h3"
+                className="font-display text-base font-bold mt-2"
+              />
               {product.color && (
-                <p className="text-xs text-[var(--color-text-muted)]">
+                <p className="text-xs text-[var(--color-text-muted)] truncate">
                   Color: {product.color}
                 </p>
               )}
@@ -84,7 +100,9 @@ const ProductCard = React.memo(
                         : 'success'
                 }
               >
-                {product.totalStock} disp.
+                {product.totalStock === 0
+                  ? 'Sin stock'
+                  : `${product.totalStock} disp.`}
               </Badge>
               {product.totalReservedStock > 0 && (
                 <p className="text-[11px] text-amber-600 font-semibold mt-1">
@@ -142,7 +160,7 @@ const ProductCard = React.memo(
               <div className="p-3 bg-[var(--color-surface)] border-t border-[var(--color-border)]">
                 {visibleVariants.length === 0 ? (
                   <p className="text-xs text-[var(--color-text-muted)] text-center py-2">
-                    Sin tallas con stock disponible.
+                    Sin tallas con stock disponible. Pulsa "Reponer stock" o registra una factura para sumar unidades.
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
@@ -198,10 +216,17 @@ const ProductCard = React.memo(
         </div>
 
         <div className="flex justify-end gap-2 pt-3 border-t border-[var(--color-border)]">
-          <Button size="sm" variant="outline" onClick={() => onEdit(product)}>
-            <Pencil className="w-3.5 h-3.5" />
-            Editar
-          </Button>
+          {isOutOfStockTab ? (
+            <Button size="sm" variant="primary" onClick={() => onEdit(product)}>
+              <PackagePlus className="w-3.5 h-3.5" />
+              Reponer stock
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => onEdit(product)}>
+              <Pencil className="w-3.5 h-3.5" />
+              Editar
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => onDelete(product)}>
             <Trash2 className="w-4 h-4 text-red-500" />
           </Button>
@@ -213,6 +238,25 @@ const ProductCard = React.memo(
 ProductCard.displayName = 'ProductCard';
 
 export const ProductsPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const stockTab: StockTab =
+    searchParams.get('vista') === 'sin-stock' ? 'out_of_stock' : 'in_stock';
+
+  const setStockTab = (tab: StockTab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (tab === 'out_of_stock') {
+        next.set('vista', 'sin-stock');
+      } else {
+        next.delete('vista');
+      }
+      return next;
+    });
+    if (tab === 'out_of_stock') {
+      setLowStockOnly(false);
+    }
+  };
+
   const [search, setSearch] = useState('');
   const [brandId, setBrandId] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -225,12 +269,44 @@ export const ProductsPage = () => {
 
   const { data: brands = [] } = useBrands();
   const { data: categories = [] } = useCategories();
-  const { data: products = [], isLoading } = useProducts({
+
+  // Consultamos todos los productos activos que coinciden con búsqueda/marca/categoría/talla
+  // y separamos con precisión Con Stock vs Sin Stock en dos apartados independientes
+  const { data: allFilteredProducts = [], isLoading } = useProducts({
     search,
     brandId,
     categoryId,
     size: sizeFilter,
-    lowStockOnly,
+    stockStatus: 'all',
+  });
+
+  const inStockProducts = useMemo(() => {
+    const withStock = allFilteredProducts.filter((p) => p.totalStock > 0);
+    if (lowStockOnly) {
+      return withStock.filter((p) => p.totalStock <= 10);
+    }
+    return withStock;
+  }, [allFilteredProducts, lowStockOnly]);
+
+  const outOfStockProducts = useMemo(
+    () => allFilteredProducts.filter((p) => p.totalStock === 0),
+    [allFilteredProducts],
+  );
+
+  const activeList =
+    stockTab === 'out_of_stock' ? outOfStockProducts : inStockProducts;
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems,
+  } = usePagination(activeList, {
+    defaultPageSize: 12,
+    resetDeps: [stockTab, search, brandId, categoryId, sizeFilter, lowStockOnly],
   });
 
   const updateStock = useUpdateVariantStock();
@@ -238,16 +314,16 @@ export const ProductsPage = () => {
 
   const availableSizes = useMemo(() => {
     const set = new Set<string>();
-    products.forEach((p) => p.variants.forEach((v) => set.add(v.size)));
+    allFilteredProducts.forEach((p) => p.variants.forEach((v) => set.add(v.size)));
     return Array.from(set).sort();
-  }, [products]);
+  }, [allFilteredProducts]);
 
   const inventoryStats = useMemo(() => {
     let valueAtCost = 0;
     let valueAtSale = 0;
     let totalUnits = 0;
     let totalReserved = 0;
-    for (const p of products) {
+    for (const p of allFilteredProducts) {
       for (const v of p.variants) {
         valueAtCost += v.purchasePrice * v.stock;
         valueAtSale += v.effectiveSalePrice * v.stock;
@@ -256,7 +332,7 @@ export const ProductsPage = () => {
       }
     }
     return { valueAtCost, valueAtSale, totalUnits, totalReserved };
-  }, [products]);
+  }, [allFilteredProducts]);
 
   const brandOptions = useMemo(
     () => brands.map((b) => ({ value: b.id, label: b.name })),
@@ -297,30 +373,47 @@ export const ProductsPage = () => {
       'Stock Disponible',
       'Stock Apartado',
     ];
-    const rows = products.flatMap((p) =>
-      p.variants.map((v) => [
-        p.code ?? '',
-        p.name,
-        p.brand.name,
-        p.category.name,
-        v.size,
-        v.purchasePrice,
-        v.effectiveMinSalePrice,
-        v.effectiveSalePrice,
-        v.stock,
-        v.reservedStock,
-      ]),
+    const rows = activeList.flatMap((p) =>
+      p.variants.length > 0
+        ? p.variants.map((v) => [
+            p.code ?? '',
+            p.name,
+            p.brand.name,
+            p.category.name,
+            v.size,
+            v.purchasePrice,
+            v.effectiveMinSalePrice,
+            v.effectiveSalePrice,
+            v.stock,
+            v.reservedStock,
+          ])
+        : [
+            [
+              p.code ?? '',
+              p.name,
+              p.brand.name,
+              p.category.name,
+              'Sin stock',
+              p.purchasePrice,
+              p.minSalePrice,
+              p.salePrice,
+              0,
+              0,
+            ],
+          ],
     );
     const csv = [
       headers.join(','),
-      ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')),
+      ...rows.map((r) =>
+        r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','),
+      ),
     ].join('\n');
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `inventario_catherino_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `inventario_${stockTab === 'out_of_stock' ? 'sin_stock' : 'catherino'}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -329,13 +422,19 @@ export const ProductsPage = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-bold">Inventario de Productos</h2>
+          <h2 className="font-display text-2xl font-bold">
+            Inventario de Productos
+          </h2>
           <p className="text-sm text-[var(--color-text-muted)]">
             Control por talla, marca, categoría y lotes de costo de compra.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={exportCsv} disabled={products.length === 0}>
+          <Button
+            variant="outline"
+            onClick={exportCsv}
+            disabled={activeList.length === 0}
+          >
             <Download className="w-4 h-4" />
             Exportar CSV
           </Button>
@@ -385,7 +484,7 @@ export const ProductsPage = () => {
               {inventoryStats.totalUnits} und.
             </p>
             <p className="text-[11px] text-[var(--color-text-muted)]">
-              {products.length} referencias
+              {inStockProducts.length} con stock • {outOfStockProducts.length} sin stock
               {inventoryStats.totalReserved > 0
                 ? ` • ${inventoryStats.totalReserved} en apartado`
                 : ''}
@@ -396,6 +495,55 @@ export const ProductsPage = () => {
           </div>
         </Card>
       </section>
+
+      {/* Apartados: Con Stock vs Sin Stock */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setStockTab('in_stock')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-bold transition-all cursor-pointer ${
+            stockTab === 'in_stock'
+              ? 'bg-[#e74c3c] text-white shadow-md shadow-[#e74c3c]/25'
+              : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text)] hover:border-[#e74c3c]'
+          }`}
+        >
+          <Package className="w-4 h-4" />
+          <span>Con Stock</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
+              stockTab === 'in_stock'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-[var(--color-text-muted)]'
+            }`}
+          >
+            {inStockProducts.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStockTab('out_of_stock')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-bold transition-all cursor-pointer ${
+            stockTab === 'out_of_stock'
+              ? 'bg-[#1a1a1a] text-white dark:bg-red-600 shadow-md'
+              : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text)] hover:border-red-500'
+          }`}
+        >
+          <PackageX className="w-4 h-4" />
+          <span>Sin Stock</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
+              stockTab === 'out_of_stock'
+                ? 'bg-white/20 text-white'
+                : outOfStockProducts.length > 0
+                  ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
+                  : 'bg-slate-100 dark:bg-slate-800 text-[var(--color-text-muted)]'
+            }`}
+          >
+            {outOfStockProducts.length}
+          </span>
+        </button>
+      </div>
 
       {/* Filtros */}
       <Card className="p-4">
@@ -441,41 +589,86 @@ export const ProductsPage = () => {
                 </option>
               ))}
             </Select>
-            <button
-              type="button"
-              onClick={() => setLowStockOnly((prev) => !prev)}
-              className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
-                lowStockOnly
-                  ? 'bg-[#e74c3c] text-white border-[#e74c3c]'
-                  : 'border-[var(--color-border)] hover:border-[#e74c3c]'
-              }`}
-            >
-              Bajo stock
-            </button>
+            {stockTab === 'in_stock' && (
+              <button
+                type="button"
+                onClick={() => setLowStockOnly((prev) => !prev)}
+                className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
+                  lowStockOnly
+                    ? 'bg-[#e74c3c] text-white border-[#e74c3c]'
+                    : 'border-[var(--color-border)] hover:border-[#e74c3c]'
+                }`}
+              >
+                Bajo stock
+              </button>
+            )}
           </div>
         </div>
       </Card>
 
       {isLoading ? (
         <SkeletonGrid count={6} />
-      ) : products.length === 0 ? (
-        <EmptyState
-          icon={<Package className="w-6 h-6" />}
-          title="No hay productos que coincidan"
-          description="Registra tus productos existentes o ingresa una factura de proveedor para poblar el inventario."
-          action={<Button onClick={handleCreate}>Agregar primer producto</Button>}
-        />
+      ) : activeList.length === 0 ? (
+        stockTab === 'out_of_stock' ? (
+          <EmptyState
+            icon={<Package className="w-6 h-6 text-emerald-500" />}
+            title="No tienes productos sin stock"
+            description="Todas las referencias que coinciden con los filtros tienen unidades disponibles."
+            action={
+              <Button variant="outline" onClick={() => setStockTab('in_stock')}>
+                Ver productos con stock
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={<Package className="w-6 h-6" />}
+            title="No hay productos con stock que coincidan"
+            description="Registra tus productos existentes, revisa el apartado Sin Stock o ingresa una factura de proveedor."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {outOfStockProducts.length > 0 && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setStockTab('out_of_stock')}
+                  >
+                    Ver Sin Stock ({outOfStockProducts.length})
+                  </Button>
+                )}
+                <Button onClick={handleCreate}>Agregar producto</Button>
+              </div>
+            }
+          />
+        )
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onEdit={handleEdit}
-              onDelete={setToDelete}
-              onAdjustStock={handleAdjustStock}
-            />
-          ))}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {paginatedItems.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                isOutOfStockTab={stockTab === 'out_of_stock'}
+                onEdit={handleEdit}
+                onDelete={setToDelete}
+                onAdjustStock={handleAdjustStock}
+              />
+            ))}
+          </div>
+
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            pageSizeOptions={[12, 24, 48]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel={
+              stockTab === 'out_of_stock'
+                ? 'productos sin stock'
+                : 'productos con stock'
+            }
+          />
         </div>
       )}
 
@@ -490,8 +683,12 @@ export const ProductsPage = () => {
         onClose={() => setToDelete(null)}
         onConfirm={async () => {
           if (!toDelete) return;
-          await deleteProduct.mutateAsync(toDelete.id);
-          setToDelete(null);
+          try {
+            await deleteProduct.mutateAsync(toDelete.id);
+            setToDelete(null);
+          } catch {
+            // Toast ya mostrado
+          }
         }}
         title="Eliminar Producto"
         message={
@@ -501,6 +698,7 @@ export const ProductsPage = () => {
         }
         confirmLabel="Eliminar"
         loading={deleteProduct.isPending}
+        loadingLabel="Eliminando producto..."
       />
     </div>
   );

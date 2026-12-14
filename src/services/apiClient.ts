@@ -1,15 +1,24 @@
-const BACKEND_URL =
-  import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000/api';
+const BACKEND_URL = (
+  import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000/api'
+).replace(/\/$/, '');
 
 // Token únicamente en memoria RAM volátil (nunca en localStorage/sessionStorage)
 let inMemoryToken: string | null = null;
+let onUnauthorizedHandler: (() => void) | null = null;
+let activeRefreshPromise: Promise<{ accessToken: string }> | null = null;
 
 export const setInMemoryToken = (token: string | null) => {
-  inMemoryToken = token;
+  inMemoryToken = token || null;
 };
+
+export const getInMemoryToken = () => inMemoryToken;
 
 export const clearInMemoryToken = () => {
   inMemoryToken = null;
+};
+
+export const setOnUnauthorized = (handler: (() => void) | null) => {
+  onUnauthorizedHandler = handler;
 };
 
 export class ApiError extends Error {
@@ -21,60 +30,140 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiRequestOptions extends RequestInit {
+  skipAuthRefresh?: boolean;
+}
+
+const buildUrl = (endpoint: string): string => {
+  if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
+    return endpoint;
+  }
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${BACKEND_URL}${cleanEndpoint}`;
+};
+
+const extractErrorMessage = (errBody: unknown, fallback: string): string => {
+  const body = errBody as { message?: string | string[] } | null;
+  if (Array.isArray(body?.message)) {
+    return body.message.join(' • ');
+  }
+  if (typeof body?.message === 'string' && body.message.trim()) {
+    return body.message;
+  }
+  return fallback;
+};
+
+const refreshSession = async (): Promise<{ accessToken: string }> => {
+  if (!activeRefreshPromise) {
+    activeRefreshPromise = (async () => {
+      const response = await fetch(buildUrl('/auth/refresh'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.accessToken) {
+        clearInMemoryToken();
+        throw new ApiError(
+          extractErrorMessage(
+            body,
+            'Tu sesión administrativa venció o fue cerrada.',
+          ),
+          response.status,
+        );
+      }
+
+      setInMemoryToken(body.accessToken);
+      return body as { accessToken: string };
+    })().finally(() => {
+      activeRefreshPromise = null;
+    });
+  }
+  return activeRefreshPromise;
+};
+
 export async function apiRequest<T>(
   endpoint: string,
-  options: RequestInit = {},
+  options: ApiRequestOptions = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string> | undefined),
+  const { skipAuthRefresh = false, ...fetchOptions } = options;
+
+  const executeFetch = async () => {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...(fetchOptions.headers as Record<string, string> | undefined),
+    };
+
+    if (
+      fetchOptions.body &&
+      !(fetchOptions.body instanceof FormData) &&
+      !headers['Content-Type']
+    ) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    if (inMemoryToken && !headers['Authorization']) {
+      headers['Authorization'] = `Bearer ${inMemoryToken}`;
+    }
+
+    const config: RequestInit = {
+      ...fetchOptions,
+      headers,
+      credentials: 'include',
+    };
+
+    if (
+      !config.signal &&
+      typeof AbortSignal !== 'undefined' &&
+      typeof AbortSignal.timeout === 'function'
+    ) {
+      config.signal = AbortSignal.timeout(30000);
+    }
+
+    return fetch(buildUrl(endpoint), config);
   };
 
-  if (
-    options.body &&
-    !(options.body instanceof FormData) &&
-    !headers['Content-Type']
-  ) {
-    headers['Content-Type'] = 'application/json';
+  let response: Response;
+  try {
+    response = await executeFetch();
+  } catch (error) {
+    const err = error as Error | undefined;
+    throw new ApiError(
+      err?.name === 'TimeoutError'
+        ? 'El servidor tardó demasiado en responder.'
+        : 'No fue posible conectar con el servidor de Catherino.',
+      0,
+    );
   }
 
-  if (inMemoryToken && !headers['Authorization']) {
-    headers['Authorization'] = `Bearer ${inMemoryToken}`;
+  if (response.status === 401 && !skipAuthRefresh) {
+    try {
+      await refreshSession();
+      response = await executeFetch();
+    } catch {
+      clearInMemoryToken();
+      onUnauthorizedHandler?.();
+      throw new ApiError('Tu sesión administrativa venció o fue cerrada.', 401);
+    }
   }
-
-  const config: RequestInit = {
-    ...options,
-    headers,
-    credentials: 'include',
-  };
-
-  if (
-    !config.signal &&
-    typeof AbortSignal !== 'undefined' &&
-    typeof AbortSignal.timeout === 'function'
-  ) {
-    config.signal = AbortSignal.timeout(30000);
-  }
-
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const url = endpoint.startsWith('http')
-    ? endpoint
-    : `${BACKEND_URL}${cleanEndpoint}`;
-
-  const response = await fetch(url, config);
 
   if (!response.ok) {
-    let message = `Error ${response.status} en la solicitud.`;
+    let errBody: unknown = null;
     try {
-      const errBody = await response.json();
-      if (Array.isArray(errBody?.message)) {
-        message = errBody.message.join(' • ');
-      } else if (typeof errBody?.message === 'string') {
-        message = errBody.message;
-      }
+      errBody = await response.json();
     } catch {
       // respuesta no JSON
     }
-    throw new ApiError(message, response.status);
+    if (response.status === 401 && !skipAuthRefresh) {
+      clearInMemoryToken();
+      onUnauthorizedHandler?.();
+    }
+    throw new ApiError(
+      extractErrorMessage(errBody, `Error ${response.status} en la solicitud.`),
+      response.status,
+    );
   }
 
   if (response.status === 204) {

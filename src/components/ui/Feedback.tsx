@@ -33,6 +33,7 @@ export const ConfirmDialog = ({
   message,
   confirmLabel = 'Confirmar',
   loading = false,
+  loadingLabel = 'Procesando solicitud...',
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -41,15 +42,28 @@ export const ConfirmDialog = ({
   message: string;
   confirmLabel?: string;
   loading?: boolean;
+  loadingLabel?: string;
 }) => (
-  <Modal isOpen={isOpen} onClose={onClose} title={title} size="sm">
+  <Modal
+    isOpen={isOpen}
+    onClose={onClose}
+    title={title}
+    size="sm"
+    isSubmitting={loading}
+    submittingLabel={loadingLabel}
+  >
     <p className="text-sm text-[var(--color-text-muted)] mb-6">{message}</p>
     <div className="flex justify-end gap-3">
       <Button variant="outline" onClick={onClose} disabled={loading}>
         Cancelar
       </Button>
-      <Button variant="danger" onClick={onConfirm} disabled={loading}>
-        {loading ? 'Procesando...' : confirmLabel}
+      <Button
+        variant="danger"
+        onClick={onConfirm}
+        loading={loading}
+        loadingText="Procesando..."
+      >
+        {confirmLabel}
       </Button>
     </div>
   </Modal>

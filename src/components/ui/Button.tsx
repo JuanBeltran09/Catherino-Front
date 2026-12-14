@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
 
 type ButtonVariant =
   | 'primary'
@@ -13,6 +14,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  loading?: boolean;
+  loadingText?: string;
 }
 
 export const Button = ({
@@ -21,6 +24,8 @@ export const Button = ({
   size = 'md',
   className = '',
   disabled = false,
+  loading = false,
+  loadingText,
   type = 'button',
   ...props
 }: ButtonProps) => {
@@ -51,11 +56,12 @@ export const Button = ({
   return (
     <button
       type={type}
-      disabled={disabled}
+      disabled={disabled || loading}
       className={`${baseClasses} ${sizeClasses[size]} ${variantClasses[variant]} ${className}`}
       {...props}
     >
-      {children}
+      {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+      {loading && loadingText ? loadingText : children}
     </button>
   );
 };

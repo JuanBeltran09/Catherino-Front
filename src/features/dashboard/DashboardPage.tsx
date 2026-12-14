@@ -202,12 +202,20 @@ export const DashboardPage = () => {
                 Alertas de Stock ({data.inventory.alertsCount})
               </h2>
             </div>
-            <Link
-              to="/products"
-              className="text-xs font-semibold text-[#e74c3c] hover:underline"
-            >
-              Ir al inventario
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                to="/products?vista=sin-stock"
+                className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-[#e74c3c] hover:underline"
+              >
+                Ver Sin Stock
+              </Link>
+              <Link
+                to="/products"
+                className="text-xs font-semibold text-[#e74c3c] hover:underline"
+              >
+                Ir al inventario
+              </Link>
+            </div>
           </div>
 
           {data.inventory.alerts.length === 0 ? (

@@ -7,6 +7,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import {
   useCreateCashTransfer,
   useDeleteCashTransfer,
@@ -26,6 +27,7 @@ import CurrencyInput from '../../components/ui/CurrencyInput';
 import { SkeletonGrid } from '../../components/ui/Feedback';
 import { Input } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 
 const ReportsCharts = lazy(() => import('./ReportsCharts'));
 
@@ -125,6 +127,21 @@ export const ReportsPage = () => {
     : 0;
 
   const filteredCashNet = filteredCashIn - filteredCashOut;
+
+  const transfersPagination = usePagination(summary?.cashFlow.transfers ?? [], {
+    defaultPageSize: 5,
+    resetDeps: [period, refDate, startDate, endDate],
+  });
+
+  const nequiBalancesPagination = usePagination(nequiBalances, {
+    defaultPageSize: 6,
+    resetDeps: [nequiBalances.length],
+  });
+
+  const topProductsPagination = usePagination(summary?.topProducts ?? [], {
+    defaultPageSize: 10,
+    resetDeps: [period, refDate, startDate, endDate],
+  });
 
   return (
     <div className="space-y-6">
@@ -416,7 +433,7 @@ export const ReportsPage = () => {
                       <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-600" />
                       Retiros Nequi → Efectivo ({formatCOP(summary.cashFlow.totalTransferredToCash ?? 0)}):
                     </p>
-                    {summary.cashFlow.transfers.map((tr) => (
+                    {transfersPagination.paginatedItems.map((tr) => (
                       <div
                         key={tr.id}
                         className="flex items-center justify-between text-xs p-2 rounded-lg bg-[var(--color-surface-muted)]"
@@ -444,6 +461,20 @@ export const ReportsPage = () => {
                         </div>
                       </div>
                     ))}
+                    {transfersPagination.totalPages > 1 && (
+                      <div className="pt-2">
+                        <PaginationBar
+                          currentPage={transfersPagination.currentPage}
+                          totalPages={transfersPagination.totalPages}
+                          totalItems={transfersPagination.totalItems}
+                          pageSize={transfersPagination.pageSize}
+                          pageSizeOptions={[5, 10, 25]}
+                          onPageChange={transfersPagination.setCurrentPage}
+                          onPageSizeChange={transfersPagination.setPageSize}
+                          itemLabel="retiros"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
             </Card>
@@ -469,7 +500,7 @@ export const ReportsPage = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {nequiBalances.map((bal) => {
+                {nequiBalancesPagination.paginatedItems.map((bal) => {
                   const isSettled = bal.pendingBalance <= 0;
                   return (
                     <div
@@ -533,6 +564,18 @@ export const ReportsPage = () => {
                   );
                 })}
               </div>
+              {nequiBalancesPagination.totalPages > 1 && (
+                <PaginationBar
+                  currentPage={nequiBalancesPagination.currentPage}
+                  totalPages={nequiBalancesPagination.totalPages}
+                  totalItems={nequiBalancesPagination.totalItems}
+                  pageSize={nequiBalancesPagination.pageSize}
+                  pageSizeOptions={[6, 12, 24]}
+                  onPageChange={nequiBalancesPagination.setCurrentPage}
+                  onPageSizeChange={nequiBalancesPagination.setPageSize}
+                  itemLabel="cuentas Nequi"
+                />
+              )}
             </Card>
           )}
 
@@ -563,7 +606,7 @@ export const ReportsPage = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-border)]">
-                    {summary.topProducts.map((tp) => (
+                    {topProductsPagination.paginatedItems.map((tp) => (
                       <tr key={tp.productId}>
                         <td className="py-2.5 pr-4 font-semibold">{tp.name}</td>
                         <td className="py-2.5 px-4">
@@ -583,6 +626,18 @@ export const ReportsPage = () => {
                   </tbody>
                 </table>
               </div>
+              <div className="mt-4">
+                <PaginationBar
+                  currentPage={topProductsPagination.currentPage}
+                  totalPages={topProductsPagination.totalPages}
+                  totalItems={topProductsPagination.totalItems}
+                  pageSize={topProductsPagination.pageSize}
+                  pageSizeOptions={[10, 25, 50]}
+                  onPageChange={topProductsPagination.setCurrentPage}
+                  onPageSizeChange={topProductsPagination.setPageSize}
+                  itemLabel="productos"
+                />
+              </div>
             </Card>
           )}
         </>
@@ -594,6 +649,8 @@ export const ReportsPage = () => {
         title="Retiro Nequi → Efectivo"
         subtitle="Mueve saldo de una cuenta Nequi hacia Efectivo sin alterar tus ventas ni ganancias."
         size="sm"
+        isSubmitting={createTransfer.isPending}
+        submittingLabel="Registrando retiro Nequi → Efectivo..."
       >
         <div className="space-y-4">
           <div className="space-y-2">
@@ -706,7 +763,11 @@ export const ReportsPage = () => {
           {transferErr && <p className="text-xs text-red-500">{transferErr}</p>}
 
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setTransferOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setTransferOpen(false)}
+              disabled={createTransfer.isPending}
+            >
               Cancelar
             </Button>
             <Button
@@ -715,11 +776,12 @@ export const ReportsPage = () => {
                 !fromNequi.trim() ||
                 maxWithdrawable <= 0 ||
                 transferAmount <= 0 ||
-                exceedsBalance ||
-                createTransfer.isPending
+                exceedsBalance
               }
+              loading={createTransfer.isPending}
+              loadingText="Registrando retiro..."
             >
-              {createTransfer.isPending ? 'Guardando...' : 'Registrar Retiro'}
+              Registrar Retiro
             </Button>
           </div>
         </div>

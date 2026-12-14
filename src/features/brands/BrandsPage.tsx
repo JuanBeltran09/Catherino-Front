@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,12 +9,18 @@ import {
   useDeleteBrand,
   useUpdateBrand,
 } from '../../hooks/useBrands';
+import { usePagination } from '../../hooks/usePagination';
 import type { Brand } from '../../types';
 import Button from '../../components/ui/Button';
 import { Badge, Card } from '../../components/ui/Card';
-import { ConfirmDialog, EmptyState, SkeletonGrid } from '../../components/ui/Feedback';
+import {
+  ConfirmDialog,
+  EmptyState,
+  SkeletonGrid,
+} from '../../components/ui/Feedback';
 import { Input } from '../../components/ui/FormControls';
 import Modal from '../../components/ui/Modal';
+import PaginationBar from '../../components/ui/PaginationBar';
 
 const schema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio'),
@@ -53,25 +59,50 @@ export const BrandsPage = () => {
   };
 
   const onSubmit = async (values: FormValues) => {
-    if (editing) {
-      await updateBrand.mutateAsync({ id: editing.id, ...values });
-    } else {
-      await createBrand.mutateAsync(values);
+    try {
+      if (editing) {
+        await updateBrand.mutateAsync({ id: editing.id, ...values });
+      } else {
+        await createBrand.mutateAsync(values);
+      }
+      setModalOpen(false);
+    } catch {
+      // Toast ya mostrado por onError
     }
-    setModalOpen(false);
   };
 
-  const filtered = brands.filter(
-    (b) =>
-      b.name.toLowerCase().includes(search.toLowerCase()) ||
-      (b.contactInfo ?? '').toLowerCase().includes(search.toLowerCase()),
+  const filtered = useMemo(
+    () =>
+      brands.filter(
+        (b) =>
+          b.name.toLowerCase().includes(search.toLowerCase()) ||
+          (b.contactInfo ?? '').toLowerCase().includes(search.toLowerCase()),
+      ),
+    [brands, search],
   );
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems,
+  } = usePagination(filtered, {
+    defaultPageSize: 12,
+    resetDeps: [search],
+  });
+
+  const isSaving = createBrand.isPending || updateBrand.isPending;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-bold">Marcas y Proveedores</h2>
+          <h2 className="font-display text-2xl font-bold">
+            Marcas y Proveedores
+          </h2>
           <p className="text-sm text-[var(--color-text-muted)]">
             Administra los proveedores de ropa (Naga, Concorde, Patprimo, etc.).
           </p>
@@ -105,55 +136,76 @@ export const BrandsPage = () => {
           action={<Button onClick={openCreate}>Crear primera marca</Button>}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((brand) => (
-            <Card key={brand.id} className="p-5 flex flex-col justify-between gap-4 card-virtual-item">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-lg font-bold">{brand.name}</h3>
-                  <p className="text-xs text-[var(--color-text-muted)] mt-1">
-                    {brand.contactInfo || 'Sin contacto registrado'}
-                  </p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginatedItems.map((brand) => (
+              <Card
+                key={brand.id}
+                className="p-5 flex flex-col justify-between gap-4 card-virtual-item"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-lg font-bold">
+                      {brand.name}
+                    </h3>
+                    <p className="text-xs text-[var(--color-text-muted)] mt-1">
+                      {brand.contactInfo || 'Sin contacto registrado'}
+                    </p>
+                  </div>
+                  <Badge tone={brand.active ? 'success' : 'neutral'}>
+                    {brand.active ? 'Activa' : 'Inactiva'}
+                  </Badge>
                 </div>
-                <Badge tone={brand.active ? 'success' : 'neutral'}>
-                  {brand.active ? 'Activa' : 'Inactiva'}
-                </Badge>
-              </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-[var(--color-border)]">
-                <span className="text-xs text-[var(--color-text-muted)]">
-                  {brand._count?.products ?? 0} productos • {brand._count?.invoices ?? 0} facturas
-                </span>
-                <div className="flex items-center gap-1">
-                  {!brand.active && (
+                <div className="flex items-center justify-between pt-3 border-t border-[var(--color-border)]">
+                  <span className="text-xs text-[var(--color-text-muted)]">
+                    {brand._count?.products ?? 0} productos •{' '}
+                    {brand._count?.invoices ?? 0} facturas
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {!brand.active && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          updateBrand.mutate({ id: brand.id, active: true })
+                        }
+                      >
+                        Reactivar
+                      </Button>
+                    )}
                     <Button
                       size="sm"
-                      variant="outline"
-                      onClick={() => updateBrand.mutate({ id: brand.id, active: true })}
+                      variant="ghost"
+                      onClick={() => openEdit(brand)}
+                      aria-label={`Editar ${brand.name}`}
                     >
-                      Reactivar
+                      <Pencil className="w-4 h-4" />
                     </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => openEdit(brand)}
-                    aria-label={`Editar ${brand.name}`}
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setToDelete(brand)}
-                    aria-label={`Eliminar ${brand.name}`}
-                  >
-                    <Trash2 className="w-4 h-4 text-red-500" />
-                  </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setToDelete(brand)}
+                      aria-label={`Eliminar ${brand.name}`}
+                    >
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            ))}
+          </div>
+
+          <PaginationBar
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            pageSizeOptions={[12, 24, 48]}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="marcas"
+          />
         </div>
       )}
 
@@ -162,6 +214,8 @@ export const BrandsPage = () => {
         onClose={() => setModalOpen(false)}
         title={editing ? 'Editar Marca' : 'Nueva Marca'}
         size="sm"
+        isSubmitting={isSaving}
+        submittingLabel={editing ? 'Actualizando marca...' : 'Creando marca...'}
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <Input
@@ -177,12 +231,17 @@ export const BrandsPage = () => {
             error={errors.contactInfo?.message}
           />
           <div className="flex justify-end gap-3 pt-2">
-            <Button variant="outline" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setModalOpen(false)}
+              disabled={isSaving}
+            >
               Cancelar
             </Button>
             <Button
               type="submit"
-              disabled={createBrand.isPending || updateBrand.isPending}
+              loading={isSaving}
+              loadingText={editing ? 'Guardando...' : 'Creando marca...'}
             >
               {editing ? 'Guardar cambios' : 'Crear marca'}
             </Button>
@@ -195,8 +254,12 @@ export const BrandsPage = () => {
         onClose={() => setToDelete(null)}
         onConfirm={async () => {
           if (!toDelete) return;
-          await deleteBrand.mutateAsync(toDelete.id);
-          setToDelete(null);
+          try {
+            await deleteBrand.mutateAsync(toDelete.id);
+            setToDelete(null);
+          } catch {
+            // Toast ya mostrado
+          }
         }}
         title="Eliminar Marca"
         message={
@@ -206,6 +269,7 @@ export const BrandsPage = () => {
         }
         confirmLabel="Eliminar"
         loading={deleteBrand.isPending}
+        loadingLabel="Eliminando marca..."
       />
     </div>
   );
